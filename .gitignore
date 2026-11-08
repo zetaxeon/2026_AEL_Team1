@@ -1,0 +1,27 @@
+# colcon 빌드 산출물 (레포를 src/ 아래에 둬도, 실수로 루트에서 빌드해도 무시)
+build/
+install/
+log/
+
+# rosbag — 용량이 커서 레포에 올리지 않음 (구글 드라이브 등에 공유)
+*.db3
+*.mcap
+bags/
+rosbag*/
+
+# 학습 모델 / 대용량 결과물
+*.pt
+*.pth
+*.onnx
+*.engine
+*.plan
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# 에디터 / OS
+.vscode/
+.idea/
+.DS_Store

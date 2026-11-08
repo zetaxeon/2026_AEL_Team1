@@ -1,0 +1,60 @@
+# 2026_AEL_Team1
+
+2026 자동차공학실험 1조 — F1TENTH(Roboracer) 카메라 차선 추종 + LiDAR 파이프 벽 주행/장애물 회피
+
+## 구조
+
+| 폴더 | 내용 | 토픽 |
+|---|---|---|
+| `lane_follow/` | 구간1: 노란 테이프 차선 추종 (IRCV) | `/flir_camera/image_raw` → `/drive_vision` |
+| `gap_follow/`, `wall_follow/` | 구간2: 수업 코드 복사 후 개선 (AILAB) | `/scan` → `/drive_lidar` (launch에서 리매핑) |
+| `mode_manager/` | 구간 전환 + 정지 안전장치 | `/drive_vision`, `/drive_lidar`, `/scan` → `/drive`, `/mode` |
+| `team1_bringup/` | 전체 launch, `config/params.yaml` | |
+| `docs/` | 회차별 기록 (Proposal·보고서 재료) | |
+
+```
+/flir_camera/image_raw → lane_follow ─ /drive_vision ─┐
+/scan → gap_follow/wall_follow ─ /drive_lidar ────────┼→ mode_manager → /drive → ackermann_mux(f1tenth_stack) → VESC
+/scan ────────────────────────────────────────────────┘          └→ /mode
+```
+
+## 설치
+
+```bash
+cd ~/f1tenth_ws/src
+git clone https://github.com/zetaxeon/2026_AEL_Team1.git
+cd ~/f1tenth_ws
+colcon build --symlink-install --packages-select lane_follow mode_manager team1_bringup
+source install/setup.bash
+```
+
+`colcon build`는 항상 워크스페이스 루트(`~/f1tenth_ws`)에서 실행.
+
+## 실행 (터미널 3개)
+
+```bash
+# 1) 차량 스택
+ros2 launch f1tenth_stack bringup_launch.py
+# 2) 카메라
+ros2 launch spinnaker_camera_driver driver_node.launch.py camera_type:=blackfly_s serial:="'<시리얼>'"
+# 3) 팀 노드
+ros2 launch team1_bringup team1_launch.py lidar_exec:=<수업 LiDAR 노드 실행파일>
+```
+
+- 자율주행 명령은 조이스틱 **RB(deadman)** 를 누르고 있을 때만 차량에 전달됨 (f1tenth_stack 기본 동작)
+- 수동 구간 전환(디버깅): `ros2 topic pub --once /mode_override std_msgs/String "data: LIDAR"`
+- 현재 구간 확인: `ros2 topic echo /mode`
+
+## 규칙
+
+- `main` = 실차에서 돌아간 코드만. 작업은 브랜치(`이름/기능`)에서 → PR 또는 팀 확인 후 merge
+- 파라미터는 코드에 하드코딩 금지 → `team1_bringup/config/params.yaml`
+- 주행마다 rosbag 기록, bag 파일은 레포 말고 공유 드라이브에
+- 바꾼 것·이유·결과는 `docs/session_log.md`에 기록
+
+## 테스트 (ROS 없이 로직만)
+
+```bash
+cd ~/f1tenth_ws/src/2026_AEL_Team1
+python3 -m pytest mode_manager lane_follow
+```

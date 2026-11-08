@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>team1_bringup</name>
+  <version>0.1.0</version>
+  <description>팀1 전체 실행 launch 및 파라미터</description>
+  <maintainer email="team1@example.com">2026 AEL Team1</maintainer>
+  <license>TODO</license>
+
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>lane_follow</exec_depend>
+  <exec_depend>mode_manager</exec_depend>
+
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

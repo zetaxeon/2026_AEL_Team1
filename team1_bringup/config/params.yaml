@@ -1,0 +1,28 @@
+# 팀1 파라미터 — 현장 튜닝은 여기만 고치고 launch 다시 실행 (빌드 불필요: symlink-install 사용 시)
+# 바꿀 때마다 docs/session_log.md 에 "무엇을, 왜, 결과" 기록!
+
+mode_manager:
+  ros__parameters:
+    initial_mode: "VISION"
+    wall_dist_thresh: 0.8        # [m] 파이프 통로 폭 보고 조정
+    enter_count: 5
+    exit_count: 10
+    allow_return: true
+    left_angle_deg: 90.0         # YD-LiDAR TEA 장착 방향에 따라 부호/오프셋 확인
+    right_angle_deg: -90.0
+    sector_half_width_deg: 10.0
+    cmd_timeout: 0.3
+
+lane_follow:
+  ros__parameters:
+    image_topic: "/flir_camera/image_raw"
+    resize_scale: 0.5
+    hsv_low: [18, 50, 120]       # IRCV 3주차 기본값 → 트랙 조명에서 재확인
+    hsv_high: [36, 255, 255]
+    horizon_row_ratio: 0.45
+    lookahead: 1.0
+    wheelbase: 0.33
+    max_steer: 0.36
+    v_max: 1.5
+    v_min: 0.8
+    debug_image: true

@@ -1,0 +1,63 @@
+"""구간 전환 로직 (ROS 의존성 없음 → 단위 테스트 가능).
+
+VISION(구간1, 카메라 차선) ↔ LIDAR(구간2, 파이프 벽/장애물) 판단.
+양쪽 벽이 가까이 잡히는 스캔이 N번 연속 나오면 LIDAR로,
+벽이 안 잡히는 스캔이 M번 연속 나오면 VISION으로 돌아간다 (히스테리시스).
+"""
+
+import math
+
+VISION = 'VISION'
+LIDAR = 'LIDAR'
+
+
+def sector_min(ranges, angle_min, angle_increment, center_deg, half_width_deg,
+               range_min=0.05, range_max=30.0):
+    """center_deg ± half_width_deg 구간에서 유효한 최소 거리. 유효값 없으면 inf."""
+    n = len(ranges)
+    lo = math.radians(center_deg - half_width_deg)
+    hi = math.radians(center_deg + half_width_deg)
+    i0 = max(0, int(math.ceil((lo - angle_min) / angle_increment)))
+    i1 = min(n - 1, int(math.floor((hi - angle_min) / angle_increment)))
+    best = math.inf
+    for r in ranges[i0:i1 + 1]:
+        if math.isfinite(r) and range_min <= r <= range_max and r < best:
+            best = r
+    return best
+
+
+class SectionSwitcher:
+    def __init__(self, wall_dist_thresh=0.8, enter_count=5, exit_count=10,
+                 allow_return=True, initial=VISION):
+        self.wall_dist_thresh = wall_dist_thresh
+        self.enter_count = enter_count
+        self.exit_count = exit_count
+        self.allow_return = allow_return
+        self.mode = initial
+        self._walls_seen = 0
+        self._walls_missing = 0
+
+    def update(self, left_dist, right_dist):
+        """스캔 1개마다 호출. 현재 모드를 반환."""
+        both_walls = (left_dist < self.wall_dist_thresh
+                      and right_dist < self.wall_dist_thresh)
+        if both_walls:
+            self._walls_seen += 1
+            self._walls_missing = 0
+        else:
+            self._walls_missing += 1
+            self._walls_seen = 0
+
+        if self.mode == VISION and self._walls_seen >= self.enter_count:
+            self.mode = LIDAR
+        elif (self.mode == LIDAR and self.allow_return
+              and self._walls_missing >= self.exit_count):
+            self.mode = VISION
+        return self.mode
+
+    def force(self, mode):
+        """수동 전환 (/mode_override 토픽용)."""
+        if mode in (VISION, LIDAR):
+            self.mode = mode
+            self._walls_seen = 0
+            self._walls_missing = 0
