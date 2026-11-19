@@ -1,7 +1,7 @@
 # Gap follow 시뮬 평가 (구간2 LiDAR)
 
-> ⚠ **실험 전 상태, 실차 사용 금지** (2026-11-19) — improved 흐름(6장)은 단위 테스트만 통과, 시뮬 실험 결과 없음.
-> 실차에 올릴 설정은 실험 결과 보고 후 결정.
+> ⚠ **실차 사용 금지** (2026-11-19) — 지금 params.yaml/gap_safe 기본값(relative + balanced)은 시뮬 b0.4 에서 0/5 (7장).
+> 실차에 올릴 설정은 결정 전.
 
 > 작성: 2026-11-19, 브랜치 `brian/gap-follow`. 수치는 전부 시뮬(f1tenth_gym) 결과.
 > 차 크기 0.58×0.31 m, 휠베이스 0.33 m 는 **f1tenth_gym 기본값 = 임시값** (실차 실측 후 수정).
@@ -252,6 +252,39 @@ relative(ratio 0.5, 직선에서 기준 2.5 m) 점검 — 각 칸 center / balan
 6. `disparity_mode fixed` 로 바꿨을 때 먼 벽면에 생기는 가짜 모서리 (adaptive 와 비교)
 7. 실차 bag 재생: 점 절반이 0 인 /scan(흰색) vs 보간된 scan_pre(초록)
 8. 틈 후보 없음(빨간 화살표) 장면이 나오면 — b0.5 상자 옆
+
+## 7. improved 실험 결과 (2026-11-19, 1회 = 1바퀴, 조건당 5회, b0.4 기준)
+
+결과 csv: `sim_tools/results/exp1119/` (지시서 기본값 = relative + balanced + half_width 0.25),
+`sim_tools/results/exp1119_alt/` (보조: 같은 조건을 **center + fixed** 기준으로). 각 폴더 `summary.csv`.
+평가 스크립트 수정 후 결과: 모드 전환 좌우 거리에서 0.15 m 미만(누락 점 0)을 버림 (실차 노드와 같게), 트랙 이탈(off_track) 판정 추가.
+수정 전에는 dropout 시험에서 0 을 벽으로 봐서 LIDAR 모드가 유지되고, 카메라 구간에서 트랙 밖을 돌아도 "완주"로 셌음.
+
+**지시서 기본값(relative + balanced + hw 0.25)은 거의 전부 첫 상자(바깥 벽, s≈13.7) 앞에서 충돌** — E2 ⓪~②만 그 전 커브(s≈10.8)에서 충돌.
+기준선 비교·E2 ③~⑥·파라미터 비교·E3·최종 모두 0/5. 원인: 상자 옆 틈이 `min_gap_width` 미만 → 틈 없음 처리(min_speed, 가장 먼 방향) 또는
+balanced 목표가 2.2 m 앞 6~8° → pure pursuit 조향 +2° 정도로 작아 0.2 m 비켜나지 못함 (`side` 가 0 으로 떨어짐).
+단위 테스트의 직선 근사(차가 통로 중앙에서 직진)에서는 좋아 보였지만 실제 진입 자세에서는 반대 결과.
+
+| 조건 (b0.4 1바퀴 5회) | 기본값(relative+balanced) | center+fixed 기준 |
+|---|---|---|
+| improved 기본 | 0/5 (s 13.7) | **5/5, 33.8 s, 최소 2.8 cm, 전환 20 cm** |
+| target balanced / center / furthest | 0/5 / 0/5 / 0/5 | 0/5 / **5/5** / 0/5 |
+| gap_threshold relative / fixed | 0/5 / 0/5 | 0/5 / **5/5** |
+| half_width 0.15 / 0.20 / 0.25 | 0/5 ×3 | 5/5 (2.0 cm) / 5/5 (**4.0 cm**) / 5/5 (2.8 cm) |
+| disparity fixed / adaptive | 0/5 ×2 | 5/5 (4.0 cm) / 5/5 (2.8 cm) |
+| bp_ref current / near | 0/5 ×2 | 5/5 / 5/5 (같음) |
+
+E2 (center+fixed 기준, 누적): ⓪ 전부 off 0/5 (s 17.7, 2번째 상자) → ① +preprocess 0/5 (s 17.7) → ② +disparity 0/5 (s 22.1, 3번째 상자)
+→ ③ +pp_steer **5/5** 37.8 s → ④ +rate_limit 5/5 (③과 같음: 360°/s 에 안 걸림) → ⑤ +speed_control 5/5 33.8 s
+
+E3 강건성 (gap_safe 를 center+fixed 로, b0.4): 노이즈 0.02 / 0.05 → 5/5 / 5/5 (조향 변화율 6.5 / 12.6 °/s),
+점 누락 30 % / 50 % → 5/5 / **3/5** (50 %: 3번째 상자 s≈22.4 충돌), 지연 50 / 100 ms → 5/5 / 5/5
+
+기준선 비교: baseline(수업) 은 4개 맵 모두 0/5 (전환 직후 커브 s≈9.8). improved(center+fixed) 는 b0.3 5/5 (33.3 s, 8.2 cm), b0.4 5/5,
+b0.5·w0.8_b0.4 0/5 (s 13.7 / 13.4, 첫 상자)
+
+최종 3바퀴 × 5 (b0.4, center+fixed): safe 5/5 100.9 s (최소 2.8 cm, 전환 20 cm) / fast 5/5 **74.8 s** (최소 4.0 cm, 전환 18 cm).
+지시서 기본값 safe/fast 는 0/5.
 
 ## 5. ROS 로 확인 (rviz)
 

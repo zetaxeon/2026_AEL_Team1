@@ -20,7 +20,8 @@
   - 강건성 옵션: --range-noise σ[m], --dropout 비율(0으로 바꿈), --delay 제어 지연[s]
   - 지표: 전체 최소 벽 거리(min_clearance) + 전환 구간(전환 후 --transition-len m) 최소 벽 거리(trans_min_clearance).
     벽 거리는 맵 해상도(0.02 m) 단위로 계산됨
-  - 종료: --laps 바퀴 / 충돌 / 역주행 / 3초 정지 / --timeout. --section-only 면 첫 LiDAR 구간만
+  - 종료: --laps 바퀴 / 충돌 / 트랙 이탈(통로 가장자리 + 0.25 m, 카메라 구간) / 역주행 / 3초 정지 / --timeout.
+  - 모드 전환 좌우 거리는 0.15 m(TEA range_min) 미만을 버림 = 누락 점(0)을 벽으로 안 봄 (실차 노드와 같게). --section-only 면 첫 LiDAR 구간만
 충돌 판정: 차 외곽(0.58x0.31m) 샘플점이 맵 벽 픽셀에 닿으면 충돌 (gym 내장 TTC 판정은 끔).
 """
 
@@ -156,14 +157,18 @@ def centerline_follow(tr, x, y, yaw, lookahead, wheelbase, max_steer):
     return float(np.clip(np.arctan2(2.0 * wheelbase * ly, ld2), -max_steer, max_steer))
 
 
+SCAN_RANGE_MIN = 0.15   # 실차 TEA 드라이버 range_min. mode_manager_node 는 scan.range_min 미만(누락 점 0 포함)을 버림
+
+
 def wall_sides(scan, ang_min, ang_inc, mm):
-    """mode_manager_node 와 같은 방식: 좌/우 섹터 최소 거리."""
-    kw = dict(range_min=0.0, range_max=30.0)
+    """mode_manager_node 와 같은 방식: 좌/우 섹터 최소 거리 (range_min 미만·0 은 무시)."""
+    kw = dict(range_min=SCAN_RANGE_MIN, range_max=30.0)
     left = sector_min(scan, ang_min, ang_inc, mm['left_angle_deg'], mm['sector_half_width_deg'], **kw)
     right = sector_min(scan, ang_min, ang_inc, mm['right_angle_deg'], mm['sector_half_width_deg'], **kw)
     return left, right
 
 
+OFF_TRACK_MARGIN = 0.25   # [m] 차 중심이 통로 가장자리에서 이만큼 벗어나면 트랙 이탈
 COMPLETION_POINTS = {3: 20, 2: 15, 1: 10, 0: 5}     # 공지: 3바퀴 20, 2바퀴 15, 1바퀴 10, 0바퀴 5
 
 
@@ -283,7 +288,13 @@ def run_once(env, m, cfg, run, a):
             col_s = float(tr.to_track(x, y)[0])
             break
 
-        s_now = float(tr.to_track(x, y)[0])
+        s_now, off_now = (float(v) for v in tr.to_track(x, y))
+        if abs(off_now) > tr.width / 2 + OFF_TRACK_MARGIN:
+            # 카메라 구간(벽 없음)으로 트랙을 벗어남. 진행 거리만 보면 바깥을 돌아도 바퀴가 세어지므로 실패 처리
+            result = 'off_track'
+            col_xy = (x, y)
+            col_s = s_now
+            break
         ds = (s_now - s_prev + P / 2) % P - P / 2       # 둘레 경계 넘는 것 처리
         progress += ds
         s_prev = s_now
@@ -326,10 +337,10 @@ def run_once(env, m, cfg, run, a):
         handover_s=handovers[0] if handovers else '', n_handover=len(handovers),
         lidar_progress_m=round(lidar_prog, 2),
         mode_drops=n_drop, first_drop_s=drop_s,
-        col_x=round(col_xy[0], 3) if result == 'collision' else '',
-        col_y=round(col_xy[1], 3) if result == 'collision' else '',
-        col_s=round(col_s, 2) if result == 'collision' else '',
-        col_in_lidar=int(use_gap) if result == 'collision' else '',
+        col_x=round(col_xy[0], 3) if result in ('collision', 'off_track') else '',
+        col_y=round(col_xy[1], 3) if result in ('collision', 'off_track') else '',
+        col_s=round(col_s, 2) if result in ('collision', 'off_track') else '',
+        col_in_lidar=int(use_gap) if result in ('collision', 'off_track') else '',
         min_clearance=round(min_clear, 3),
         trans_min_clearance=round(trans_clear, 3) if np.isfinite(trans_clear) else '',
         steer_rate_mean=round(float(np.rad2deg(dsteer.mean()) * a.rate), 2),   # [deg/s] gap follow 중

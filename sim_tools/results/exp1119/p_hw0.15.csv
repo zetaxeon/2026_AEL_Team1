@@ -1,0 +1,6 @@
+tag,map,run,gap_minus_car,overrides,set,range_noise,dropout,delay,result,finished,laps_done,completion_pts,total_time,lap1_time,lap2_time,lap3_time,best_lap,sim_time,progress_m,lidar_time,handover_s,n_handover,lidar_progress_m,mode_drops,first_drop_s,col_x,col_y,col_s,col_in_lidar,min_clearance,trans_min_clearance,steer_rate_mean,steer_step_max,cb_ms_mean,start_x,start_y,start_yaw
+p_hw0.15,track_w1.0_b0.4,0,0.29,,half_width=0.15,0.0,0.0,0.0,collision,0,0,5,,,,,,13.09,9.59,7.94,9.14,1,4.54,0,,1.602,2.075,13.68,1,0.0,0.22,3.0,1.7,1.212,1.082,-1.954,-0.08
+p_hw0.15,track_w1.0_b0.4,1,0.29,,half_width=0.15,0.0,0.0,0.0,collision,0,0,5,,,,,,13.2,9.67,8.0,9.11,1,4.56,0,,1.605,2.076,13.68,1,0.0,0.22,2.99,2.08,1.33,1.007,-2.09,-0.062
+p_hw0.15,track_w1.0_b0.4,2,0.29,,half_width=0.15,0.0,0.0,0.0,collision,0,0,5,,,,,,13.35,9.82,8.0,9.12,1,4.55,0,,1.604,2.074,13.68,1,0.0,0.22,2.75,2.33,1.237,0.857,-1.96,0.055
+p_hw0.15,track_w1.0_b0.4,3,0.29,,half_width=0.15,0.0,0.0,0.0,collision,0,0,5,,,,,,13.43,9.92,7.98,9.11,1,4.56,0,,1.604,2.075,13.68,1,0.0,0.22,2.9,2.35,1.176,0.751,-1.947,0.053
+p_hw0.15,track_w1.0_b0.4,4,0.29,,half_width=0.15,0.0,0.0,0.0,collision,0,0,5,,,,,,12.9,9.41,7.95,9.13,1,4.55,0,,1.602,2.075,13.68,1,0.0,0.22,3.0,2.86,1.238,1.266,-2.002,0.083
