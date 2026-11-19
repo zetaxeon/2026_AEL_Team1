@@ -1,4 +1,5 @@
 # gap_fast — 랩타임용 (대회 2차 시도). params.yaml 위에 덮어씀.
+# ⚠ 실차 사용 금지 (11/19, 시뮬 결과만 — docs/gap_follow_sim.md 7-4)
 #   python3 sim_tools/eval_gap_follow.py --overrides team1_bringup/config/gap_fast.yaml
 gap_follow:
   ros__parameters:
@@ -15,8 +16,8 @@ gap_follow:
     gap_threshold: 1.0
     min_gap_width: 0.31
     target_mode: "center"
-    pp_lookahead_max: 2.25  # 2.5 는 b0.4 mode_drops·전환 여유 2 cm 라 제외 (pp-steer-v1)
+    pp_lookahead_max: 1.75  # 11/19 뒷축 기준 pp 반영 후 safe 와 맞춤 (2.25 는 아래 exp1119_fast 비교)
     max_steer_rate_deg: 480.0
-    max_speed: 1.5          # 실차는 safe 로 완주 확인 뒤에만
+    max_speed: 1.5          # 실차 사용 금지 (시뮬만, docs 7-4). 실차는 safe 로 완주 확인 뒤에만
     min_speed: 0.7
     side_slow_dist: 0.20
