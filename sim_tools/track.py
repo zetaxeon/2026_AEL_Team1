@@ -2,6 +2,7 @@
 
 닫힌 타원형(stadium) 트랙, 반시계 방향 주행.
   - 중심선: 직선 2개(길이 L) + 반원 2개(중심선 반지름 R)
+  - 레이아웃 기준: 수업 공지 261119_미션및운영일정공지.pdf 5쪽 트랙 그림 (치수는 미공개 → 가정)
   - 원점 (0,0) = 트랙 중앙. 아래 직선 y=-R 에서 +x 방향으로 출발.
   - 트랙 좌표 (s, off):
       s   = 중심선 따라 진행 거리 [m], 아래 직선 왼쪽 끝(-L/2, -R)이 0, 반시계로 증가
@@ -33,7 +34,8 @@ class Track:
     L: float = 6.0              # 직선 길이 [m]
     R: float = 1.5              # 반원 중심선 반지름 [m]
     wall_t: float = 0.10        # 덕트 벽 두께 [m]
-    break_frac: float = 0.25    # 벽이 없는 구간(카메라 구간) 길이 / 전체 둘레, 위 직선 가운데
+    break_frac: float = 0.25    # 벽이 없는 구간(카메라 구간) 길이 / 전체 둘레
+    break_start: float = None   # 카메라 구간 시작 s. None 이면 아래 직선 가운데 (L/2)
     room_margin: float = 1.5    # 트랙 바깥 실내 벽까지 여유 [m]
     boxes: list = field(default_factory=list)
 
@@ -43,11 +45,12 @@ class Track:
 
     @property
     def break_range(self):
-        """벽이 없는 s 구간 (위 직선 가운데)."""
-        top0 = self.L + np.pi * self.R
-        length = min(self.break_frac * self.perimeter, self.L)
-        mid = top0 + self.L / 2
-        return mid - length / 2, mid + length / 2
+        """벽이 없는 s 구간 = 카메라 구간 (공지 11/19 트랙 그림: 아래 직선 뒤쪽 절반 ~ 오른쪽 반원 앞부분).
+
+        이 구간에서는 안쪽·바깥 덕트가 둘 다 없다 (인필드도 열려 있음).
+        """
+        b0 = self.L / 2 if self.break_start is None else self.break_start
+        return b0, b0 + self.break_frac * self.perimeter
 
     # ── 좌표 변환 ──
     def to_track(self, x, y):
@@ -139,16 +142,24 @@ class Track:
 CAR_WIDTH = 0.31   # ⚠ 임시값 = f1tenth_gym 기본 차폭 (실차 실측 전)
 
 
-def default_track(width, block=0.4):
-    """공통 레이아웃. 상자 3개: 아래 직선 2개(바깥/안쪽 번갈아), 왼쪽 반원 1개.
+INNER_RADIUS = 1.5  # [m] 안쪽 덕트 반원 반지름. 공지 그림 비율로 어림 (≈ 통로 폭 1.5배), 실측 전 가정값
 
-    block = 상자 깊이 / 통로 폭. 상자 옆 남는 틈 = width*(1-block).
+
+def default_track(width, block=0.4):
+    """공지(261119_미션및운영일정공지.pdf 5쪽) 트랙 그림을 따른 레이아웃.
+
+    - 반시계. 아래 직선(+x) → 오른쪽 반원 → 위 직선(-x) → 왼쪽 반원
+    - 카메라 구간(벽 없음): 아래 직선 가운데부터 둘레 1/4 (오른쪽 반원 중간까지)
+    - 상자 3개: 위 직선 오른쪽 바깥 벽, 위 직선 왼쪽 끝 안쪽 벽, 왼쪽 반원 출구 안쪽 벽
+    - block = 상자 깊이 / 통로 폭. 상자 옆 남는 틈 = width*(1-block)
+    치수(직선 6 m, 안쪽 반지름 1.5 m)는 공지에 없어 그림 비율로 어림한 가정값.
     """
-    t = Track(width=width)
-    left_mid = 2 * t.L + np.pi * t.R + np.pi * t.R / 2
-    t.boxes = [Box(s=2.0, side='outer', block=block),
-               Box(s=4.5, side='inner', block=block),
-               Box(s=left_mid, side='outer', block=block)]
+    t = Track(width=width, R=INNER_RADIUS + width / 2)
+    top0 = t.L + np.pi * t.R            # 위 직선 시작 (오른쪽 끝)
+    left0 = 2 * t.L + np.pi * t.R       # 왼쪽 반원 시작 (위쪽)
+    t.boxes = [Box(s=top0 + 1.9, side='outer', block=block),
+               Box(s=top0 + 5.6, side='inner', block=block),
+               Box(s=left0 + 0.7 * np.pi * t.R, side='inner', block=block)]
     return t
 
 

@@ -25,7 +25,9 @@ OUT = os.path.join(REPO, 'team1_bringup', 'maps')
 DEFAULT = [(1.0, 0.3), (1.0, 0.4), (1.0, 0.5), (0.8, 0.4), (1.2, 0.4)]
 
 
-def write_map(track, name, res, out_dir, start_s=0.5):
+def write_map(track, name, res, out_dir, start_s=None):
+    if start_s is None:
+        start_s = track.break_range[0] + 1.0      # 카메라 구간 시작 + 1 m
     occ, ox, oy = track.occupancy(res)
     img = np.where(occ, 0, 255).astype(np.uint8)
     Image.fromarray(img).save(os.path.join(out_dir, name + '.png'), optimize=True)
@@ -47,9 +49,10 @@ def write_map(track, name, res, out_dir, start_s=0.5):
                 f'break_s: [{b0:.3f}, {b1:.3f}]\n')
         f.write(f'block: {blk}\nbox_gap: {gap:.3f}            # 상자 옆 남는 틈 [m]\n'
                 f'gap_minus_car: {gap - CAR_WIDTH:.3f}      # 틈 - 차폭({CAR_WIDTH}, 임시값)\n')
-        f.write(f'start: {{s: {start_s}, x: {sx:.4f}, y: {sy:.4f}, yaw: {syaw:.4f}}}\n')
+        f.write(f'start: {{s: {start_s:.3f}, x: {sx:.4f}, y: {sy:.4f}, yaw: {syaw:.4f}}}'
+                f'   # 카메라 구간 안 (미션 평가 출발점)\n')
         f.write(f'lidar_start: {{s: {ls:.3f}, x: {lx:.4f}, y: {ly:.4f}, yaw: {lyaw:.4f}}}'
-                f'   # 카메라 구간 끝 (평가 기본 출발점)\n')
+                f'   # 카메라 구간 끝 (ROS·rviz 로 LiDAR 구간만 볼 때 출발점)\n')
         f.write('boxes:\n')
         for b in track.boxes:
             f.write(f'  - {{s: {b.s:.3f}, side: {b.side}, length: {b.length}, block: {b.block}}}\n')
@@ -81,9 +84,12 @@ def main():
             h, wpx = img.shape
             fig, ax = plt.subplots(figsize=(10, 5))
             ax.imshow(img, cmap='gray', extent=[ox, ox + wpx * a.res, oy, oy + h * a.res])
-            sx, sy, yaw = t.to_world(lidar_start_s(t))
+            sx, sy, yaw = t.to_world(t.break_range[0] + 1.0)
             ax.arrow(sx, sy, 0.6 * np.cos(yaw), 0.6 * np.sin(yaw), width=0.06, color='r')
-            ax.set_title(f'{name}  gap-car={gap - CAR_WIDTH:+.2f} m  (red arrow = LiDAR start, CCW)')
+            b0, b1 = t.break_range
+            cam = np.array([t.to_world(v)[:2] for v in np.linspace(b0, b1, 40)])
+            ax.plot(cam[:, 0], cam[:, 1], color='gold', lw=6, alpha=0.5)
+            ax.set_title(f'{name}  gap-car={gap - CAR_WIDTH:+.2f} m  (red arrow = start in camera section, CCW)')
             fig.savefig(os.path.join(REPO, 'docs', 'figures', f'{name}_preview.png'), dpi=80,
                         bbox_inches='tight')
             plt.close(fig)

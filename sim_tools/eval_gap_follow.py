@@ -9,19 +9,16 @@
 파라미터: team1_bringup/config/params.yaml 의 gap_follow 섹션 → --overrides yaml → --set key=value 순으로 덮어씀.
 결과: sim_tools/results/<tag>.csv (주행 1회 = 1행) + 콘솔 요약.
 
-주행 1회:
-  - 출발 자세를 (s, off, yaw) 조금씩 랜덤화 (seed = run 번호) → 같은 설정도 매회 조금 다름
-  - 제어 주기 = --rate Hz (실차 LiDAR 20Hz), 물리 step 0.01s
+주행 1회 (미션, 공지 261119 기준: 3바퀴, 최대 5분):
+  - 카메라 구간 안(맵 meta 의 start)에서 출발, 출발 자세 랜덤화 (seed = run 번호)
+  - mode_manager.switch_logic 그대로 (params.yaml mode_manager): 좌우 ±90° 벽이 wall_dist_thresh 안에
+    enter_count 스캔 연속 → LIDAR(gap follow), exit_count 스캔 연속 없음 → VISION
+  - VISION 이고 카메라 구간 안이면 통로 중심선 pure pursuit (lane_follow 대용,
+    lookahead/wheelbase = params.yaml lane_follow, 속도 --follow-speed)
+  - VISION 인데 카메라 구간 밖이면 차선이 없으므로 gap follow 유지 + mode_drops 기록
+  - 제어 --rate Hz (실차 LiDAR 20Hz), 물리 step 0.01s
   - 강건성 옵션: --range-noise σ[m], --dropout 비율(0으로 바꿈), --delay 제어 지연[s]
-  - 기본은 LiDAR 구간 평가 (실차 mode_manager 전환 재현):
-      1) 카메라 구간(벽 없음) 시작 + --camera-lead 에서 출발, 통로 중심선 pure pursuit 로 주행
-         (lane_follow 대용. lookahead/wheelbase 는 params.yaml lane_follow 값, 속도 --follow-speed)
-      2) mode_manager.switch_logic 그대로: 좌·우(±90°±10°) 최소 거리가 둘 다 wall_dist_thresh 안인
-         스캔이 enter_count 번 연속이면 LIDAR → 그때부터 gap follow (파라미터는 params.yaml mode_manager)
-      3) LiDAR 구간을 지나 다음 카메라 구간 시작에 닿으면 완주. lap 시간 = LiDAR 제어 시작부터
-      LiDAR 로 넘어간 뒤 VISION 으로 돌아가는 경우는 mode_drops 로 기록만 하고 gap follow 를 계속함.
-    --no-handover: 카메라 구간 끝에서 바로 gap follow (구 방식). --full-lap: 출발점 기준 한 바퀴.
-  - 종료: 완주 / 충돌 / 역주행 / 3초 정지 / --timeout
+  - 종료: --laps 바퀴 / 충돌 / 역주행 / 3초 정지 / --timeout. --section-only 면 첫 LiDAR 구간만
 충돌 판정: 차 외곽(0.58x0.31m) 샘플점이 맵 벽 픽셀에 닿으면 충돌 (gym 내장 TTC 판정은 끔).
 """
 
@@ -165,32 +162,34 @@ def wall_sides(scan, ang_min, ang_inc, mm):
     return left, right
 
 
+COMPLETION_POINTS = {3: 20, 2: 15, 1: 10, 0: 5}     # 공지: 3바퀴 20, 2바퀴 15, 1바퀴 10, 0바퀴 5
+
+
 def run_once(env, m, cfg, run, a):
+    """주행 1회. 기본 = 미션(공지 기준): 카메라 구간 안에서 출발해 --laps 바퀴, 제한 --timeout 초.
+
+    mode_manager.switch_logic 으로 VISION/LIDAR 전환:
+      VISION + 카메라 구간 안 → 중심선 pure pursuit (lane_follow 대용)
+      LIDAR                  → gap follow
+      VISION + 카메라 구간 밖 → 차선이 없으므로 gap follow 유지, mode_drops 로 기록
+    --section-only: 첫 LiDAR 구간만 (전환 후 다음 카메라 구간 도착 = 완주). 튜닝용으로 빠름.
+    """
     rng = np.random.default_rng(run)
     tr = m['track']
-    P = tr.perimeter if tr else None
-    handover = bool(tr and tr.break_s and not a.full_lap and not a.no_handover)
-    goal = None
-    if tr is not None:
-        if a.full_lap or not tr.break_s:
-            base_s, goal = tr.start['s'], a.laps * P
-        elif handover:
-            # 카메라 구간 안에서 출발 → 중심선 추종 → mode_manager 조건 만족 시 LiDAR 제어
-            # → 다음 카메라 구간 시작에 닿으면 완주
-            base_s = tr.break_s[0] + a.camera_lead
-            goal = (tr.break_s[0] - base_s) % P
-        else:
-            # (구) 카메라 구간 끝에서 바로 LiDAR 제어
-            base_s = tr.lidar_start['s']
-            goal = (tr.break_s[0] - base_s) % P
-        s0 = base_s + rng.uniform(-0.3, 0.3)
-        goal += base_s - s0
-        off0 = rng.uniform(-0.1, 0.1) * tr.width
-        sx, sy, syaw = tr.to_world(s0, off0)
-        syaw += np.deg2rad(rng.uniform(-5, 5))
-    else:
-        sx, sy, syaw = a.start
+    if tr is None or not tr.break_s:
+        raise SystemExit('트랙 meta(카메라 구간 정보)가 있는 맵만 지원')
+    P = tr.perimeter
+    b0, b1 = tr.break_s
+
+    def in_camera(sv):
+        return b0 <= sv <= b1
+
+    s0 = tr.start['s'] + rng.uniform(-0.3, 0.3)
+    off0 = rng.uniform(-0.1, 0.1) * tr.width
+    sx, sy, syaw = tr.to_world(s0, off0)
+    syaw += np.deg2rad(rng.uniform(-5, 5))
     obs, _, done, _ = env.reset(np.array([[sx, sy, syaw]]))
+    section_goal = (b0 - s0) % P          # 다음 카메라 구간 시작까지
 
     ang_inc = SCAN_FOV / (SCAN_N - 1)
     ang_min = -SCAN_FOV / 2
@@ -208,13 +207,16 @@ def run_once(env, m, cfg, run, a):
     mm = a.mm
     sw = SectionSwitcher(wall_dist_thresh=mm['wall_dist_thresh'], enter_count=mm['enter_count'],
                          exit_count=mm['exit_count'], allow_return=mm['allow_return'],
-                         initial=VISION if handover else LIDAR)
-    t_lidar, s_lidar, prog_lidar = None, None, None
+                         initial=VISION)
+    handovers = []                      # LiDAR 전환 s
     n_drop, drop_s = 0, ''
-    lidar_mode = not handover
+    use_gap = False
+    lidar_time = 0.0
+    first_lidar_prog = None
 
     progress = 0.0
-    s_prev = tr.to_track(sx, sy)[0] if tr else None
+    s_prev = float(tr.to_track(sx, sy)[0])
+    s_now = s_prev
     lap_marks = []
     result = 'timeout'
     col_xy = (np.nan, np.nan)
@@ -231,19 +233,18 @@ def run_once(env, m, cfg, run, a):
                 scan += rng.normal(0.0, a.range_noise, scan.size)
             if a.dropout > 0:
                 scan[rng.random(scan.size) < a.dropout] = 0.0
-            if handover:
-                prev_mode = sw.mode
-                mode = sw.update(*wall_sides(scan, ang_min, ang_inc, mm))
-                if mode == LIDAR and t_lidar is None:
-                    t_lidar, s_lidar, prog_lidar = t, float(tr.to_track(x, y)[0]), progress
-                if prev_mode == LIDAR and mode == VISION:
-                    n_drop += 1             # LiDAR 구간 안에서 벽을 놓쳐 VISION 으로 돌아감
-                    if drop_s == '':
-                        drop_s = round(float(tr.to_track(x, y)[0]), 2)
-                # 한 번 LiDAR 로 넘어가면 끝까지 gap follow (LiDAR 구간엔 노란 차선이 없으므로
-                # VISION 복귀는 횟수만 기록하고 중심선 추종으로 대신하지 않음)
-                lidar_mode = t_lidar is not None
-            if lidar_mode:
+            prev_mode = sw.mode
+            mode = sw.update(*wall_sides(scan, ang_min, ang_inc, mm))
+            if prev_mode == VISION and mode == LIDAR:
+                handovers.append(round(s_now, 2))
+                if first_lidar_prog is None:
+                    first_lidar_prog = progress
+            if prev_mode == LIDAR and mode == VISION and not in_camera(s_now):
+                n_drop += 1                 # LiDAR 구간 안에서 벽을 놓침
+                if drop_s == '':
+                    drop_s = round(s_now, 2)
+            use_gap = mode == LIDAR or not in_camera(s_now)
+            if use_gap:
                 t0 = time.perf_counter()
                 st, sp, _ = compute_drive(scan, ang_min, ang_inc, cfg, range_min=0.0, range_max=30.0)
                 if cfg.use_steer_rate_limit:
@@ -262,67 +263,71 @@ def run_once(env, m, cfg, run, a):
         obs, _, done, _ = env.step(np.array([[steer_cmd, speed_cmd]]))
         x, y, yaw = obs['poses_x'][0], obs['poses_y'][0], obs['poses_theta'][0]
         t = (k + 1) * dt
+        if use_gap:
+            lidar_time += dt
         min_clear = min(min_clear, footprint_clearance(m, x, y, yaw))
         if a.trace and k % 5 == 0:
-            trace.append((t, x, y, yaw, obs['linear_vels_x'][0], steer_cmd, speed_cmd,
-                          1 if lidar_mode else 0))
+            trace.append((t, x, y, yaw, obs['linear_vels_x'][0], steer_cmd, speed_cmd, int(use_gap)))
 
         if footprint_hit(m, x, y, yaw):
             result = 'collision'
             col_xy = (x, y)
-            if tr:
-                col_s = float(tr.to_track(x, y)[0])
+            col_s = float(tr.to_track(x, y)[0])
             break
 
-        if tr:
-            s = float(tr.to_track(x, y)[0])
-            ds = s - s_prev
-            ds = (ds + P / 2) % P - P / 2       # 둘레 경계 넘는 것 처리
-            progress += ds
-            s_prev = s
-            if progress < -1.0:
-                result = 'reverse'
-                break
-            if a.full_lap and progress >= (len(lap_marks) + 1) * P:
-                lap_marks.append(t)
-            if progress >= goal:
-                if not a.full_lap:
-                    lap_marks.append(t - (t_lidar or 0.0))   # LiDAR 제어 시작부터 시간
-                result = 'finish' if lidar_mode else 'no_handover'
-                break
+        s_now = float(tr.to_track(x, y)[0])
+        ds = (s_now - s_prev + P / 2) % P - P / 2       # 둘레 경계 넘는 것 처리
+        progress += ds
+        s_prev = s_now
+        if progress < -1.0:
+            result = 'reverse'
+            break
+        if progress >= (len(lap_marks) + 1) * P:
+            lap_marks.append(t)
+        if a.section_only and first_lidar_prog is not None and progress >= section_goal:
+            result = 'finish'
+            break
+        if not a.section_only and len(lap_marks) >= a.laps:
+            result = 'finish'
+            break
         stall_t = stall_t + dt if abs(obs['linear_vels_x'][0]) < 0.05 else 0.0
         if stall_t > 3.0:
             result = 'stall'
             break
 
     if a.trace:
-        trace.append((t, x, y, yaw, obs['linear_vels_x'][0], steer_cmd, speed_cmd,
-                      1 if lidar_mode else 0))  # 마지막(충돌) 자세
+        trace.append((t, x, y, yaw, obs['linear_vels_x'][0], steer_cmd, speed_cmd, int(use_gap)))
         np.savetxt(os.path.join(a.out, f'{a.tag}_{a._map}_{run}_trace.csv'), np.array(trace),
                    delimiter=',', header='t,x,y,yaw,v,steer_cmd,speed_cmd,lidar',
                    comments='', fmt='%.4f')
-    lap_times = np.diff([0.0] + lap_marks).tolist() if a.full_lap else lap_marks
+    laps = len(lap_marks)
+    lap_times = np.diff([0.0] + lap_marks).tolist()
     st = np.asarray(steers)
     dsteer = np.abs(np.diff(st)) if st.size > 1 else np.zeros(1)
-    lidar_prog = progress - prog_lidar if prog_lidar is not None else 0.0
-    return dict(
-        result=result, finished=int(result == 'finish'), laps_done=len(lap_marks),
-        lap1_time=round(lap_times[0], 3) if lap_times else '',
-        best_lap=round(min(lap_times), 3) if lap_times else '',
+    lidar_prog = progress - first_lidar_prog if first_lidar_prog is not None else 0.0
+    row = dict(
+        result=result, finished=int(result == 'finish'), laps_done=laps,
+        completion_pts=COMPLETION_POINTS[min(laps, 3)] if not a.section_only else '',
+        total_time=round(lap_marks[-1], 2) if laps else '',
+        lap1_time=round(lap_times[0], 2) if laps > 0 else '',
+        lap2_time=round(lap_times[1], 2) if laps > 1 else '',
+        lap3_time=round(lap_times[2], 2) if laps > 2 else '',
+        best_lap=round(min(lap_times), 2) if laps else '',
         sim_time=round(t, 2), progress_m=round(progress, 2),
-        handover_s=round(s_lidar, 2) if s_lidar is not None else '',
-        handover_t=round(t_lidar, 2) if t_lidar is not None else '',
+        lidar_time=round(lidar_time, 2),
+        handover_s=handovers[0] if handovers else '', n_handover=len(handovers),
         lidar_progress_m=round(lidar_prog, 2),
         mode_drops=n_drop, first_drop_s=drop_s,
         col_x=round(col_xy[0], 3) if result == 'collision' else '',
         col_y=round(col_xy[1], 3) if result == 'collision' else '',
-        col_s=round(col_s, 2) if result == 'collision' and tr else '',
-        col_in_lidar=int(lidar_mode) if result == 'collision' else '',
+        col_s=round(col_s, 2) if result == 'collision' else '',
+        col_in_lidar=int(use_gap) if result == 'collision' else '',
         min_clearance=round(min_clear, 3),
-        steer_rate_mean=round(float(np.rad2deg(dsteer.mean()) * a.rate), 2),   # [deg/s] LiDAR 제어 중
+        steer_rate_mean=round(float(np.rad2deg(dsteer.mean()) * a.rate), 2),   # [deg/s] gap follow 중
         steer_step_max=round(float(np.rad2deg(dsteer.max())), 2),              # [deg/주기]
         cb_ms_mean=round(float(np.mean(cb_ms)), 3) if cb_ms else '',
         start_x=round(sx, 3), start_y=round(sy, 3), start_yaw=round(syaw, 3))
+    return row
 
 
 # ───────────────────────── main ─────────────────────────
@@ -333,26 +338,21 @@ def main():
                     default=['track_w0.8_b0.4', 'track_w1.0_b0.4', 'track_w1.2_b0.4'],
                     help='기본 = 막는 비율 0.4 (기본 시험). b0.5 는 한계 시험')
     ap.add_argument('-n', '--runs', type=int, default=10)
-    ap.add_argument('--laps', type=int, default=1, help='--full-lap 일 때 바퀴 수')
-    ap.add_argument('--full-lap', action='store_true',
-                    help='벽 없는 카메라 구간까지 LiDAR 로 한 바퀴 (기본: LiDAR 구간만 = 카메라 구간 끝→시작)')
-    ap.add_argument('--timeout', type=float, default=120.0, help='[s] 주행 1회 최대 시뮬 시간')
+    ap.add_argument('--laps', type=int, default=3, help='미션 바퀴 수 (공지: 3바퀴)')
+    ap.add_argument('--section-only', action='store_true',
+                    help='첫 LiDAR 구간만 평가 (전환 → 다음 카메라 구간 도착 = 완주). 튜닝용')
+    ap.add_argument('--timeout', type=float, default=300.0,
+                    help='[s] 주행 1회 최대 시뮬 시간 (공지: 3바퀴 최대 5분)')
     ap.add_argument('--rate', type=float, default=20.0, help='[Hz] 제어 주기 (실차 LiDAR 20Hz)')
     ap.add_argument('--range-noise', type=float, default=0.0, help='[m] 거리 노이즈 표준편차')
     ap.add_argument('--dropout', type=float, default=0.0, help='점 누락 비율 (0으로 바꿈)')
     ap.add_argument('--delay', type=float, default=0.0, help='[s] 제어 지연')
     ap.add_argument('--overrides', default=None)
     ap.add_argument('--set', nargs='*', default=[], metavar='KEY=VAL')
-    ap.add_argument('--no-handover', action='store_true',
-                    help='(구 방식) 카메라 구간 끝에서 바로 LiDAR 제어 시작')
-    ap.add_argument('--camera-lead', type=float, default=1.0,
-                    help='[m] 카메라 구간 시작에서 이만큼 뒤에서 출발 (중심선 추종)')
     ap.add_argument('--follow-speed', type=float, default=1.0, help='[m/s] 중심선 추종 속도')
     ap.add_argument('--tag', default='run')
     ap.add_argument('--trace', action='store_true', help='주행마다 궤적 csv 저장 (그림용)')
     ap.add_argument('--out', default=os.path.join(HERE, 'results'))
-    ap.add_argument('--start', type=float, nargs=3, default=[0.0, 0.0, 0.0],
-                    help='meta 없는 맵의 출발 자세 x y yaw')
     a = ap.parse_args()
 
     import gym  # f110_gym 등록 (시스템 파이썬)
@@ -392,11 +392,20 @@ def main():
     print(f'\n== {a.tag} 요약 ==')
     for name in a.maps:
         rs = [r for r in rows if r['map'] == name]
+        laps = [r['laps_done'] for r in rs]
         fin = [r for r in rs if r['finished']]
-        laps = [r['lap1_time'] for r in fin]
-        print(f"{name} (틈-차폭 {rs[0]['gap_minus_car']}): 완주 {len(fin)}/{len(rs)}"
-              + (f", 랩 평균 {np.mean(laps):.2f}s (최고 {min(laps):.2f})" if laps else '')
-              + f", 최소 여유 {min(r['min_clearance'] for r in rs):.3f}m")
+        line = f"{name} (틈-차폭 {rs[0]['gap_minus_car']}): 완주 {len(fin)}/{len(rs)}"
+        if not a.section_only:
+            line += (f", 바퀴 평균 {np.mean(laps):.1f}, 완주점수 평균 "
+                     f"{np.mean([r['completion_pts'] for r in rs]):.1f}")
+            tt = [r['total_time'] for r in fin]
+            if tt:
+                line += f", 3바퀴 시간 평균 {np.mean(tt):.1f}s"
+        else:
+            lt = [r['sim_time'] for r in fin]
+            if lt:
+                line += f", 구간 시간 평균 {np.mean(lt):.1f}s"
+        print(line + f", 최소 여유 {min(r['min_clearance'] for r in rs):.3f}m")
     print(f'→ {out_csv}')
 
 

@@ -28,10 +28,14 @@
 
 `python3 -I sim_tools/make_track_maps.py --preview` → `team1_bringup/maps/track_w{폭}_b{막는비율}.*`, 미리보기 `docs/figures/*_preview.png`
 
-- 닫힌 stadium 트랙, 반시계. 직선 6 m ×2, 반원 중심선 반지름 1.5 m, 둘레 21.42 m (**대회 사양 미공개 → 가정값**)
-- 벽(덕트) 두께 0.1 m, 위 직선 가운데 둘레 1/4(5.36 m)는 벽 없음 = 카메라 구간
-- 상자 3개 (진행 방향 길이 0.4 m): 아래 직선 바깥 벽 s=2.0, 아래 직선 안쪽 벽 s=4.5, 왼쪽 반원 바깥 벽 s=19.07
-- 상자 깊이 = 통로 폭 × `block`. **기본 시험 block 0.4, 한계 시험 block 0.5**
+레이아웃은 수업 공지 `261119_미션및운영일정공지.pdf` 5쪽 트랙 그림을 따름. **치수는 미공개 → 그림 비율로 어림한 가정값.**
+
+- 닫힌 stadium 트랙, 반시계: 아래 직선(+x) → 오른쪽 반원 → 위 직선(−x) → 왼쪽 반원
+- 직선 6 m ×2, 안쪽 덕트 반원 반지름 1.5 m (≈ 통로 폭의 1.5배, 그림 비율), 중심선 반지름 = 1.5 + 폭/2. 폭 1.0 m 에서 둘레 24.57 m
+- **카메라 구간(벽 없음, 둘레 1/4)**: 아래 직선 가운데 → 오른쪽 반원 중간 (폭 1.0: s 3.00~9.14). 안쪽·바깥 덕트 모두 없음 = 인필드도 열려 있음
+- 덕트 두께 0.1 m, 트랙 바깥 1.5 m 에 실내 벽
+- 상자 3개 (길이 0.4 m, 깊이 = 폭 × `block`): 위 직선 오른쪽 **바깥 벽**, 위 직선 왼쪽 끝 **안쪽 벽**, 왼쪽 반원 출구 **안쪽 벽**
+- **기본 시험 block 0.4, 한계 시험 block 0.5**
 
 | 맵 | 통로 폭 | block | 상자 옆 틈 | **틈 − 차폭** | 용도 |
 |---|---|---|---|---|---|
@@ -41,20 +45,24 @@
 | track_w0.8_b0.4 | 0.8 | 0.4 | 0.48 | +0.17 | 기본 (좁은 통로) |
 | track_w1.2_b0.4 | 1.2 | 0.4 | 0.72 | +0.41 | 기본 (넓은 통로) |
 
+![track](figures/track_w1.0_b0.4_preview.png)
+
 ## 3. 평가 방법
 
-`sim_tools/eval_gap_follow.py` — ROS 없이 f1tenth_gym 을 직접 step 하며 `core.compute_drive` 호출 (50회 ≈ 5초).
+`sim_tools/eval_gap_follow.py` — ROS 없이 f1tenth_gym 을 직접 step 하며 `core.compute_drive` 호출.
 
-- **LiDAR 구간 평가 (실차 mode_manager 전환 재현)**
-  1. 카메라 구간(벽 없음) 시작 + 1.0 m 에서 출발, 통로 **중심선 pure pursuit** 로 주행 (lane_follow 대용, lookahead·wheelbase = params.yaml `lane_follow`, 1.0 m/s)
-  2. `mode_manager/switch_logic.py` 를 그대로 사용: 좌·우(±90° ±10°) 최소 거리가 둘 다 `wall_dist_thresh`(0.8 m) 안인 스캔이 `enter_count`(5) 번 연속 → LIDAR, 그때부터 gap follow
-  3. LiDAR 구간을 지나 다음 카메라 구간 시작에 닿으면 완주. 랩 시간 = LiDAR 전환 시점부터
-  - LiDAR 로 넘어간 뒤 VISION 으로 돌아가면 `mode_drops` 로 기록만 하고 gap follow 를 계속 (LiDAR 구간엔 노란 차선이 없으므로 중심선 추종으로 구해주지 않음)
-  - `--no-handover` = 구 방식 (카메라 구간 끝에서 바로 gap follow)
-- 출발 자세 랜덤화 (s ±0.3 m, 횡 ±0.1×폭, yaw ±5°, seed = 회차) → 같은 설정도 매회 조금 다름
+**미션 평가 (공지 기준: 3바퀴, 최대 5분, 완주 점수 3바퀴 20 / 2바퀴 15 / 1바퀴 10 / 0바퀴 5)**
+1. 카메라 구간 시작 + 1 m 에서 출발 (자세 랜덤화: s ±0.3 m, 횡 ±0.1×폭, yaw ±5°, seed = 회차)
+2. `mode_manager/switch_logic.py` 를 그대로 사용 (파라미터 = params.yaml `mode_manager`):
+   좌·우(±90° ±10°) 최소 거리가 둘 다 `wall_dist_thresh`(0.8 m) 안인 스캔 `enter_count`(5) 연속 → LIDAR,
+   벽 없는 스캔 `exit_count`(10) 연속 → VISION
+3. VISION + 카메라 구간 안 → 통로 중심선 pure pursuit (lane_follow 대용, lookahead·wheelbase = params.yaml `lane_follow`, 1.0 m/s)
+4. LIDAR → gap follow. VISION 인데 카메라 구간 밖이면(차선 없음) gap follow 유지 + `mode_drops` 기록
+5. 3바퀴 / 충돌 / 역주행 / 3초 정지 / 300 s 에서 종료. `--section-only` 면 첫 LiDAR 구간만 (튜닝용)
+
 - 제어 20 Hz (실차 LiDAR), 물리 0.01 s. 시뮬 LiDAR 270°/1080점, 차 앞 0.275 m
 - 충돌 = 차 외곽(0.58×0.31)이 맵 벽에 닿음. gym 내장 TTC 판정은 끔 (벽에서 0.18 m 떨어져도 충돌로 잡고 차를 세웠음)
-- 결과 CSV: `sim_tools/results/{baseline,all_on}.csv` (1회 = 1행: 완주, 전환 위치 `handover_s`, 전환 후 진행 거리, `mode_drops`, 충돌 x/y/s, 랩타임, 최소 여유, 조향 변화율, 계산시간)
+- 결과 CSV `sim_tools/results/{baseline,all_on}.csv`: 바퀴 수, 완주 점수, 바퀴별 시간, 전환 위치·횟수, 전환 후 진행, `mode_drops`, 충돌 x/y/s, 최소 여유, 조향 변화율, 계산시간
 
 ```bash
 cd ~/sim_ws/src/2026_AEL_Team1        # venv/conda 끄고 시스템 python3
@@ -62,37 +70,34 @@ python3 sim_tools/eval_gap_follow.py -n 10 --trace --tag baseline --overrides te
   --maps track_w1.0_b0.3 track_w1.0_b0.4
 python3 sim_tools/eval_gap_follow.py -n 10 --trace --tag all_on --overrides team1_bringup/config/sim_all_on.yaml \
   --maps track_w1.0_b0.3 track_w1.0_b0.4
-python3 -I sim_tools/plot_traces.py --map track_w1.0_b0.4 --out docs/figures/traj_handover_track_w1.0_b0.4.png \
+python3 -I sim_tools/plot_traces.py --map track_w1.0_b0.4 --out docs/figures/traj_mission_track_w1.0_b0.4.png \
   --trace baseline=sim_tools/results/baseline_track_w1.0_b0.4_0_trace.csv \
   --trace all_on=sim_tools/results/all_on_track_w1.0_b0.4_0_trace.csv
 ```
 (`plot_traces.py` 만 `python3 -I`: `~/.local` matplotlib 이 numpy≥1.23 을 요구해 시스템 numpy 1.22 와 충돌. `eval` 은 `-I` 금지 — f110_gym 이 `~/.local` 에 있음)
 
-## 4. 결과 (2026-11-19, mode_manager 전환 재현, 각 10회)
+## 4. 결과 (2026-11-19, 미션 평가, 각 10회)
 
-- baseline = `sim_baseline.yaml` (스위치 전부 off, 최대 1.5 m/s)
-- all_on = `sim_all_on.yaml` (스위치 전부 on, **튜닝 전 기본값**, 최대 1.0 m/s)
-- 카메라 구간 = s 11.03~16.39, 벽 시작 s=16.39, 왼쪽 반원 s 16.71~21.42 (반원 안 상자 s=19.07), 둘레 21.42
+- baseline = `sim_baseline.yaml` (스위치 전부 off, 최대 1.5 m/s) / all_on = `sim_all_on.yaml` (스위치 전부 on, **튜닝 전 기본값**, 최대 1.0 m/s)
+- 폭 1.0 기준 카메라 구간 s 3.00~9.14, 오른쪽 반원 s 6.00~12.28, 상자 s 14.18 / 17.88 / 22.68
 
-| 설정 | 맵 | 틈−차폭 [m] | 완주 | 전환 위치 s 중앙값 | 전환 후 진행 [m] | 충돌 s 중앙값 | mode_drops | 조향 변화율 [°/s] |
-|---|---|---|---|---|---|---|---|---|
-| baseline | track_w1.0_b0.3 | +0.39 | 0/10 | 16.24 | 0.51 | 16.76 | 0 | 39.5 |
-| baseline | track_w1.0_b0.4 | +0.29 | 0/10 | 16.24 | 2.35 | 18.60 | 0 | 31.6 |
-| all_on | track_w1.0_b0.3 | +0.39 | 0/10 | 16.24 | 1.25 | 17.49 | 0 | 33.2 |
-| all_on | track_w1.0_b0.4 | +0.29 | 0/10 | 16.24 | 1.46 | 17.69 | 0 | 37.7 |
+| 설정 | 맵 | 틈−차폭 [m] | 바퀴 평균 | 완주 점수 평균 | 전환 위치 s | 전환 후 진행 [m] | 충돌 s | mode_drops | 조향 변화율 [°/s] |
+|---|---|---|---|---|---|---|---|---|---|
+| baseline | track_w1.0_b0.3 | +0.39 | 0.0 | 5.0 | 9.13 | 0.69 | 9.82 | 0 | 11.9 |
+| baseline | track_w1.0_b0.4 | +0.29 | 0.0 | 5.0 | 9.13 | 0.69 | 9.82 | 0 | 11.9 |
+| all_on | track_w1.0_b0.3 | +0.39 | 0.0 | 5.0 | 9.13 | 1.04 | 10.18 | 0 | 21.6 |
+| all_on | track_w1.0_b0.4 | +0.29 | 0.0 | 5.0 | 9.13 | 1.04 | 10.18 | 0 | 21.6 |
 
 **해석**
-- 전환 조건은 벽이 시작되기 0.15 m 앞(s≈16.24)에서 만족된다. 측면 ±10° 섹터가 앞쪽 비스듬한 벽 끝을 0.8 m 안으로 잡기 때문.
-- 전환 직후 기준선은 **왼쪽 최대 조향**(24°)으로 꺾어 0.5~2.4 m 안에 왼쪽 반원 **안쪽 벽**에 부딪힌다.
-  카메라 구간은 안쪽 벽도 없으므로 왼쪽 앞으로 트랙 안쪽(인필드) 빈 공간이 열려 보이고, 그 방향이 최대 gap 이 됨.
-  → "카메라 구간 끝 열린 공간" 가설은 맞고, **전환 시점을 맞추는 것만으로는 해결되지 않음** (전환 후에도 열린 공간이 보임).
-- all_on (±120° ROI, 5 m) 도 같은 위치에서 실패. 상자 틈과 무관.
-- 실차 트랙도 카메라 구간에 벽이 없으므로 같은 상황이 생길 수 있음 → 개선 후보: 전환 직후 일정 거리 조향 제한/중심 유지,
-  ROI 를 앞쪽 좁은 각도로, 양쪽 벽 중앙 유지(wall follow 혼합), 목표점 선택을 "가장 먼 점" 대신 gap 중앙으로.
+- 카메라 구간은 정상 통과하고, 덕트가 다시 시작되는 오른쪽 반원 중간(s≈9.13)에서 LiDAR 로 넘어간다.
+- 전환 후 0.7~1.0 m 안에 **안쪽 덕트 시작 끝단**에 부딪힌다 (상자보다 훨씬 앞 → b0.3/b0.4 결과 동일).
+  카메라 구간은 안쪽 덕트도 없어 인필드가 열려 보이고, gap follow 가 그 열린 공간(커브 안쪽)을 최대 gap 으로 골라 안쪽으로 꺾음.
+- 즉 **전환 직후 커브 안쪽 열린 공간 처리**가 1순위 문제. 후보: 전환 직후 일정 거리 중심 유지/조향 제한,
+  앞쪽 좁은 ROI, 목표점을 가장 먼 점 대신 gap 중앙으로, 양쪽 벽 중앙 유지(wall follow) 혼합.
 
-![w1.0 b0.4](figures/traj_handover_track_w1.0_b0.4.png)
+![w1.0 b0.4](figures/traj_mission_track_w1.0_b0.4.png)
 
-다른 맵: [w1.0_b0.3](figures/traj_handover_track_w1.0_b0.3.png). 점선 = 중심선 추종(카메라 대용), 실선 = gap follow, ▲ = LiDAR 전환점, × = 충돌.
+다른 맵: [w1.0_b0.3](figures/traj_mission_track_w1.0_b0.3.png). 점선 = 중심선 추종(카메라 대용), 실선 = gap follow, ▲ = LiDAR 전환점, × = 충돌.
 
 ## 5. ROS 로 확인 (rviz)
 
@@ -104,12 +109,12 @@ source /opt/ros/humble/setup.bash
 cd ~/sim_ws && colcon build --symlink-install --packages-select gap_follow team1_bringup
 source ~/sim_ws/install/setup.bash
 ros2 launch team1_bringup sim_track_launch.py \
-  map:=track_w1.0_b0.4 sx:=-2.9781 sy:=1.5 stheta:=3.1416 \
+  map:=track_w1.0_b0.4 sx:=4.9775 sy:=0.2989 stheta:=1.7208 \
   overrides:=$HOME/sim_ws/src/2026_AEL_Team1/team1_bringup/config/sim_baseline.yaml
 ```
 
 - `map:=` team1_bringup/maps 안 이름(확장자 없이) 또는 확장자 없는 절대경로 (예: `map:=$HOME/sim_ws/src/f1tenth_gym_ros/maps/levine`)
-- `sx sy stheta` 출발 자세 [m, m, rad]. 트랙 맵의 LiDAR 구간 출발점은 `team1_bringup/maps/<맵>_meta.yaml` 의 `lidar_start`
+- `sx sy stheta` 출발 자세 [m, m, rad]. 위 값은 카메라 구간 끝(`team1_bringup/maps/<맵>_meta.yaml` 의 `lidar_start`). ROS 경로엔 mode_manager·카메라가 없어 gap follow 가 처음부터 제어하므로 LiDAR 구간 입구에서 출발. 미션 평가 출발점은 `start`(카메라 구간 안)
 - `overrides:=` params.yaml 위에 덮어쓸 파일. 기능 전부 on 은 `sim_all_on.yaml`, 생략하면 params.yaml 그대로(실차 설정)
 - `rviz:=false` rviz 없이, `gap_follow:=false` 시뮬만 띄우고 노드는 따로 실행
 - 이 launch 는 f1tenth_gym_ros 의 `config/sim.yaml` 을 읽고 map_path·sx·sy·stheta 만 덮어쓰므로 **sim.yaml 수정 불필요**.
