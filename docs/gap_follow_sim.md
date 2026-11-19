@@ -1,5 +1,8 @@
 # Gap follow 시뮬 평가 (구간2 LiDAR)
 
+> ⚠ **실험 전 상태, 실차 사용 금지** (2026-11-19) — improved 흐름(6장)은 단위 테스트만 통과, 시뮬 실험 결과 없음.
+> 실차에 올릴 설정은 실험 결과 보고 후 결정.
+
 > 작성: 2026-11-19, 브랜치 `brian/gap-follow`. 수치는 전부 시뮬(f1tenth_gym) 결과.
 > 차 크기 0.58×0.31 m, 휠베이스 0.33 m 는 **f1tenth_gym 기본값 = 임시값** (실차 실측 후 수정).
 
@@ -86,7 +89,7 @@ python3 -I sim_tools/plot_traces.py --map track_w1.0_b0.4 --out docs/figures/tra
 
 ## 4. 결과 (2026-11-19, 미션 평가, 각 10회)
 
-- baseline = `sim_baseline.yaml` (스위치 전부 off, 최대 1.5 m/s) / all_on = `sim_all_on.yaml` (스위치 전부 on, **튜닝 전 기본값**, 최대 1.0 m/s) — `pp-steer-v1` 태그 시점 파일
+- baseline = `sim_baseline.yaml` (스위치 전부 off, 최대 1.5 m/s) / all_on = `sim_all_on.yaml` (스위치 전부 on, **튜닝 전 기본값**, 최대 1.0 m/s) — `sim_all_on.yaml` 은 지금 브랜치에서 삭제됨, `pp-steer-v1` 태그 안에만 있음
 - 폭 1.0 기준 카메라 구간 s 3.00~9.14, 오른쪽 반원 s 6.00~12.28, 상자 s 14.18 / 17.88 / 22.68
 
 | 설정 | 맵 | 틈−차폭 [m] | 바퀴 평균 | 완주 점수 평균 | 전환 위치 s | 전환 후 진행 [m] | 충돌 s | mode_drops | 조향 변화율 [°/s] |
@@ -151,7 +154,7 @@ python3 -I sim_tools/plot_traces.py --map track_w1.0_b0.4 --out docs/figures/tra
 
 ![pp_steer](figures/traj_mission_pp_track_w1.0_b0.4.png)
 
-**재현 (`pp-steer-v1` 태그)** — 지금 브랜치는 improved 흐름으로 바뀌어서 `sim_all_on.yaml`·`disparity_margin` 이 없다. 태그를 따로 꺼내서 실행:
+**재현 (`pp-steer-v1` 태그)** — 지금 브랜치는 improved 흐름으로 바뀌어서 `sim_all_on.yaml`·`disparity_margin` 이 없다(아래 명령의 `sim_all_on.yaml` 은 태그 worktree 안 파일). 태그를 따로 꺼내서 실행:
 
 ```bash
 cd ~/sim_ws/src/2026_AEL_Team1
