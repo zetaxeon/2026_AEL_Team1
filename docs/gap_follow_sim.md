@@ -5,8 +5,9 @@
 
 ## 1. 기준선 = 수업 템플릿 방식
 
-`gap_follow/gap_follow/core.py` 는 수업 `reactive_node.py` 흐름(전처리 → 버블 → 최대 gap → 목표점 → 조향/속도)을
-그대로 따르고, 기능 스위치 4개를 전부 끄면 수업 방식이 된다. 시뮬 기준선 설정 파일: `team1_bringup/config/sim_baseline.yaml`.
+`algorithm: baseline` (`core.compute_drive_baseline`) = 수업 `reactive_node.py` 원본(전처리 → 버블 → 최대 gap → 목표점 → 조향/속도).
+토글은 무시된다. 시뮬 기준선 설정 파일: `team1_bringup/config/sim_baseline.yaml`.
+(4장 결과는 `pp-steer-v1` 태그 시점 구현 — 토글이 수업 흐름 위에 붙던 방식. 지금 improved 흐름은 6장)
 
 | 항목 | 수업 템플릿 (주석/기본값) | 팀 기준선 (`params.yaml`) | 비고 |
 |---|---|---|---|
@@ -45,6 +46,13 @@
 | track_w0.8_b0.4 | 0.8 | 0.4 | 0.48 | +0.17 | 기본 (좁은 통로) |
 | track_w1.2_b0.4 | 1.2 | 0.4 | 0.72 | +0.41 | 기본 (넓은 통로) |
 
+각 맵이 시험하는 것 (상자 3개는 모두 벽에 붙어 있음: 바깥 벽 / 안쪽 벽 / 커브 안쪽 벽):
+- **track_w1.0_b0.3**: 상자 옆 한쪽 여유 19.5 cm. 알고리즘이 기본적으로 통로·커브·전환을 지나가는지
+- **track_w1.0_b0.4**: 한쪽 여유 14.5 cm. **기본 시험 맵** (실험 3~5)
+- **track_w1.0_b0.5**: 한쪽 여유 9.5 cm (< 차폭+양쪽 10 cm). 한계 시험만. "통로를 반쯤 막는 wallbox" 배치와 같아서 wallbox 맵은 따로 만들지 않음
+- **track_w0.8_b0.4 / w1.2_b0.4**: 통로 폭 변화 (좁은 통로에서 옆 벽 감속·틈 폭 기준, 넓은 통로에서 중앙 유지)
+- **levine_closed**: 수업 맵. 기준선 동작 확인용
+
 ![track](figures/track_w1.0_b0.4_preview.png)
 
 ## 3. 평가 방법
@@ -68,7 +76,7 @@
 cd ~/sim_ws/src/2026_AEL_Team1        # venv/conda 끄고 시스템 python3
 python3 sim_tools/eval_gap_follow.py -n 10 --trace --tag baseline --overrides team1_bringup/config/sim_baseline.yaml \
   --maps track_w1.0_b0.3 track_w1.0_b0.4
-python3 sim_tools/eval_gap_follow.py -n 10 --trace --tag all_on --overrides team1_bringup/config/sim_all_on.yaml \
+python3 sim_tools/eval_gap_follow.py -n 10 --trace --tag safe --overrides team1_bringup/config/gap_safe.yaml \
   --maps track_w1.0_b0.3 track_w1.0_b0.4
 python3 -I sim_tools/plot_traces.py --map track_w1.0_b0.4 --out docs/figures/traj_mission_track_w1.0_b0.4.png \
   --trace baseline=sim_tools/results/baseline_track_w1.0_b0.4_0_trace.csv \
@@ -78,7 +86,7 @@ python3 -I sim_tools/plot_traces.py --map track_w1.0_b0.4 --out docs/figures/tra
 
 ## 4. 결과 (2026-11-19, 미션 평가, 각 10회)
 
-- baseline = `sim_baseline.yaml` (스위치 전부 off, 최대 1.5 m/s) / all_on = `sim_all_on.yaml` (스위치 전부 on, **튜닝 전 기본값**, 최대 1.0 m/s)
+- baseline = `sim_baseline.yaml` (스위치 전부 off, 최대 1.5 m/s) / all_on = `sim_all_on.yaml` (스위치 전부 on, **튜닝 전 기본값**, 최대 1.0 m/s) — `pp-steer-v1` 태그 시점 파일
 - 폭 1.0 기준 카메라 구간 s 3.00~9.14, 오른쪽 반원 s 6.00~12.28, 상자 s 14.18 / 17.88 / 22.68
 
 | 설정 | 맵 | 틈−차폭 [m] | 바퀴 평균 | 완주 점수 평균 | 전환 위치 s | 전환 후 진행 [m] | 충돌 s | mode_drops | 조향 변화율 [°/s] |
@@ -143,14 +151,90 @@ python3 -I sim_tools/plot_traces.py --map track_w1.0_b0.4 --out docs/figures/tra
 
 ![pp_steer](figures/traj_mission_pp_track_w1.0_b0.4.png)
 
-## 실험 계획 메모 (E0~E3 중 정해진 것)
+**재현 (`pp-steer-v1` 태그)** — 지금 브랜치는 improved 흐름으로 바뀌어서 `sim_all_on.yaml`·`disparity_margin` 이 없다. 태그를 따로 꺼내서 실행:
+
+```bash
+cd ~/sim_ws/src/2026_AEL_Team1
+git worktree add /tmp/pp-steer-v1 pp-steer-v1 && cd /tmp/pp-steer-v1
+# 조합 탐색 (첫 LiDAR 구간, 맵당 10회) → pp_grid_section.csv. 24조합 = ld {1.75,2.0,2.25,2.5} × dm {0.05,0.10,0.15} × br {0.30,0.45}
+for ld in 1.75 2.0 2.25 2.5; do for dm in 0.05 0.10 0.15; do for br in 0.30 0.45; do
+python3 sim_tools/eval_gap_follow.py -n 10 --section-only --tag ld${ld}_dm${dm}_br${br} \
+  --overrides team1_bringup/config/sim_all_on.yaml \
+  --set use_pp_steer=true pp_lookahead_max=${ld} disparity_margin=${dm} bubble_radius=${br} \
+  --maps track_w1.0_b0.3 track_w1.0_b0.4 track_w1.0_b0.5
+done; done; done
+# 상위 5개 3바퀴 (맵당 10회) → pp_top5_3laps.csv. 추천 조합:
+python3 sim_tools/eval_gap_follow.py -n 10 --tag ld2.25_dm0.15_br0.45 \
+  --overrides team1_bringup/config/sim_all_on.yaml \
+  --set use_pp_steer=true pp_lookahead_max=2.25 disparity_margin=0.15 bubble_radius=0.45 \
+  --maps track_w1.0_b0.3 track_w1.0_b0.4
+cd - && git worktree remove /tmp/pp-steer-v1
+```
+(태그별 csv 를 합친 것이 `sim_tools/results/pp_grid_section.csv`, `pp_top5_3laps.csv`. 나머지 4개 조합은 `--set` 의 ld/dm 만 바꿈.
+11/19 확인: b0.4 2회를 다시 돌려 3바퀴 시간·최소 여유·전환 구간 최소가 csv 와 소수점까지 같음)
+
+## 실험 계획 (11/19 지시 기준, improved 흐름 — 아직 안 돌림)
+
+비교 실험 1회 = 트랙 1바퀴(`--laps 1`), 조건당 5회. 최종 후보만 3바퀴. 지표: 완주율, 랩타임, 전체 최소 벽 거리,
+전환 구간 최소 벽 거리(`trans_min_clearance`), 조향 떨림(`steer_rate_mean`, `steer_step_max`), 계산 시간.
 
 - **E0 실차 실측**: 차폭·길이·wheelbase (지금 0.31 / 0.58 / 0.33 은 f1tenth_gym 기본값 = 임시값)
-- **E2 ablation** (스위치 하나씩 끄고/켜서 기준선 대비): `use_preprocess`, `use_disparity`, `use_speed_control`,
-  `use_steer_rate_limit`, **`use_pp_steer`(전환 구간 대책)**.
-  지표: 완주(바퀴 수·완주 점수), 랩타임, 전체 최소 벽 거리, **전환 구간 최소 벽 거리(`trans_min_clearance`)**, 조향 변화율, 계산 시간
-- **E3 강건성** (예정, 아직 안 돌림): /scan 거리 노이즈 ±1~5 cm, 점 누락 5~20 %(0으로), 제어 지연 50~150 ms.
-  **pp_steer ON 상태로도** 돌릴 것. `eval_gap_follow.py --range-noise / --dropout / --delay`
+- **기준선 비교**: baseline vs improved(기본값) — b0.3 / b0.4 / b0.5 / w0.8_b0.4 × 5회
+- **E2 개선 효과** (b0.4, 5회): ① improved + 토글 전부 off (틈 폭 기준·center 목표 효과만) → ② +`use_preprocess`
+  → ③ +`use_disparity` → ④ +`use_pp_steer` → ⑤ +`use_steer_rate_limit` → ⑥ +`use_speed_control` (누적)
+- **파라미터 비교** (b0.4, 5회, improved 기본값에서 하나만 바꿈): `disparity_mode` fixed/adaptive,
+  `half_width` 0.15/0.20/0.25, `target_mode` furthest/center/**balanced**, `bp_ref` near/current
+- **E3 강건성 (도메인 랜덤화)** (gap_safe, b0.4, 5회, 하나만 바꿈): 거리 노이즈 σ 0 / 0.02 / 0.05 m (`--range-noise`),
+  점 누락 0 / 30 / 50 % (`--dropout`, 누락 점은 0. 실측 유효 점이 절반 정도), 조향 명령 지연 0 / 50 / 100 ms (`--delay`).
+  pp_steer 는 improved 기본값에서 ON
+- **최종**: gap_safe, gap_fast 각각 3바퀴 × 5회
+- **실측 bag 재생**: bag 생기면. `ros2 launch team1_bringup bag_replay_launch.py bag:=<bag 디렉터리>`
+
+## 6. improved 흐름 (11/19 2차 설계)
+
+`algorithm: improved` (`core.compute_drive_improved`). 각도는 항상 angle_min·angle_increment·len(ranges) 로 계산.
+
+| 단계 | 함수 | 토글 | 내용 |
+|---|---|---|---|
+| 1 값 정리 | `sanitize` | `use_preprocess` | 0·0.15 m 미만·nan → NaN(모름), inf·`max_range`(5 m) 이상 → max_range(빈 공간) |
+| 2 구멍 보간 | `interp_short_gaps` | `use_preprocess` | 연속 NaN ≤ `max_fill_gap`(5) 만 선형 보간. 긴 구멍·가장자리는 NaN 유지 |
+| 3 중간값 | `nan_median_filter` | `use_preprocess` | 창 5, NaN 무시. 원래 NaN 은 유지 |
+| 4 ROI | `roi_slices` | `use_preprocess` | safety ±120°(5·7단계), select ±90°(6단계). 끄면 select 하나 |
+| 5 끊김점+확장 | `find_breakpoints`, `extend_corners` | `use_disparity` | adaptive: d > r_ref·sinΔφ/sin(λ−Δφ)+3σ (λ 10°, σ 0.03, `bp_ref` near=min(r_i,r_i+1) / current=r_i+1). fixed: \|Δr\| > 0.30. 가까운 쪽 거리로 먼 쪽 ceil(atan(`half_width`/r)/Δφ) 점을 np.fmin 으로 덮음 |
+| 6 틈 선택 | `find_gaps`, `select_gap`, `choose_target` | `use_pp_steer`(조향) | 틈 = 거리 ≥ `gap_threshold`(1.0 m) 연속 구간, NaN·미만에서 끊김. 실제 폭 = 각도 폭 × 최소 거리 ≥ `min_gap_width`(0.31) 중 최대. 목표 `target_mode` furthest / center / balanced. 후보 없으면 가장 먼 방향 `min_speed`, 정면 < `stop_dist`(0.35) 일 때만 정지 |
+| 7 평활화·속도 | 노드 `limit_steer_rate`, `speed_control` | `use_steer_rate_limit`, `use_speed_control` | 조향각·정면 거리·**측면 거리**(\|θ\| ≥ 45° 점의 LiDAR 거리 − 차폭/2 < `side_slow_dist`)로 감속 |
+
+참고(아이디어만, 코드 복사 없음): ForzaETH race_stack `perception/detect.py`, HMCL-UNIST UNICORN
+`perception/src/detect.cpp`·`controller/ftg/ftg.py` (package.xml MIT, 루트 LICENSE 없음). 두 곳 모두 기준 거리로 **현재 점 r_i** 를 씀.
+
+**설계 점검 (단위 테스트 `test_balanced_*`, `test_center_aims_into_box_*`)** — 통로 1.0 m, 오른쪽 벽에 붙은 상자(b0.4, 남은 틈 0.6 m),
+차는 통로 중앙. 목표 방향 직선이 상자 옆을 지날 때 차 옆면 기준 여유 [m] (상자 쪽 / 벽 쪽). 직선 근사라 실제 pure pursuit 호와는 다름.
+
+| 상자 앞면까지 | half_width | furthest | center | balanced |
+|---|---|---|---|---|
+| 0.4 m | 0.15 / 0.20 / 0.25 | −0.023/0.280, −0.003/0.242, 0.022/0.192 | 0.066/0.103, 0.080/0.076, **0.093/0.048** | 0.033/0.170 (hw 무관) |
+| 0.7 m | 0.15~0.25 | −0.005~0.045 / 0.27~0.19 | 0.095/0.109 | 0.073/0.144 |
+| 1.0 m | 0.15~0.25 | 0.013~0.057 / 0.25~0.19 | **−0.058/0.347** | 0.105/0.121 |
+| 1.3 m | 0.15~0.25 | 0.033~0.067 / 0.23~0.19 | **−0.059/0.348** | 0.130/0.103 |
+
+- center 는 half_width 가 클수록 벽 쪽으로 쏠림 (0.4 m 에서 hw 0.25 → 벽 쪽 4.8 cm)
+- **center 의 한계**: 상자까지 거리 ≥ `gap_threshold` 이면 상자 점도 틈에 들어가 틈이 좌우 대칭 → 정면(상자)을 가리킴 (여유 < 0).
+  상자가 1 m 안에 들어와야 틈에서 빠진다
+- balanced 는 상자가 `balance_lookahead`(1.5 m) 안에 있으면 좌우 여유를 맞춤. 대신 아주 가까울 때(0.4 m)는 앞쪽 벽까지 같이 보느라 상자 쪽 3.3 cm
+- 계산 시간 (데스크탑, 1515점): center 1.1 ms, balanced 2.6 ms
+
+**RViz 디버그**: `ros2 launch team1_bringup sim_gap_debug_launch.py [preset:=gap_fast map:=...]` (일반 터미널).
+/scan 흰색, `/gap/scan_pre` 초록, `/gap/scan_ext` 빨강, 모서리 노란 구, 목표 파란 화살표(틈 후보 없으면 빨강).
+
+캡처하면 좋은 장면 (보고서·Proposal용):
+1. 첫 상자(바깥 벽) 2 m 앞: 초록(전처리)과 빨강(확장)이 상자 모서리에서 갈라지고 노란 구가 모서리에 찍힌 장면
+2. 같은 장면 center vs balanced 목표 화살표 비교 (`ros2 param set /gap_follow target_mode balanced`)
+3. 커브 안쪽 벽 상자(3번째) 옆을 지나는 순간 — 옆 벽 감속(`side_slow_dist`) 작동, 화살표가 바깥쪽
+4. 카메라→LiDAR 전환 직후 커브 입구: 안쪽 벽 접선 방향 목표 + pp_steer 로 조향이 작게 나오는 장면
+5. 직선 통로: 옆 벽에 노란 구가 없음 (adaptive 끊김점이 벽면을 모서리로 안 잡음)
+6. `disparity_mode fixed` 로 바꿨을 때 먼 벽면에 생기는 가짜 모서리 (adaptive 와 비교)
+7. 실차 bag 재생: 점 절반이 0 인 /scan(흰색) vs 보간된 scan_pre(초록)
+8. 틈 후보 없음(빨간 화살표) 장면이 나오면 — b0.5 상자 옆
 
 ## 5. ROS 로 확인 (rviz)
 
@@ -168,7 +252,8 @@ ros2 launch team1_bringup sim_track_launch.py \
 
 - `map:=` team1_bringup/maps 안 이름(확장자 없이) 또는 확장자 없는 절대경로 (예: `map:=$HOME/sim_ws/src/f1tenth_gym_ros/maps/levine`)
 - `sx sy stheta` 출발 자세 [m, m, rad]. 위 값은 카메라 구간 끝(`team1_bringup/maps/<맵>_meta.yaml` 의 `lidar_start`). ROS 경로엔 mode_manager·카메라가 없어 gap follow 가 처음부터 제어하므로 LiDAR 구간 입구에서 출발. 미션 평가 출발점은 `start`(카메라 구간 안)
-- `overrides:=` params.yaml 위에 덮어쓸 파일. 기능 전부 on 은 `sim_all_on.yaml`, 생략하면 params.yaml 그대로(실차 설정)
+- `preset:=gap_safe|gap_fast|sim_baseline` config 안 프리셋, `overrides:=` 그 위에 덮어쓸 파일(절대경로). 생략하면 params.yaml 그대로(= gap_safe)
+- `debug:=true rviz_config:=<파일>` 디버그 토픽. 한 번에 띄우려면 `sim_gap_debug_launch.py`
 - `rviz:=false` rviz 없이, `gap_follow:=false` 시뮬만 띄우고 노드는 따로 실행
 - 이 launch 는 f1tenth_gym_ros 의 `config/sim.yaml` 을 읽고 map_path·sx·sy·stheta 만 덮어쓰므로 **sim.yaml 수정 불필요**.
   (f1tenth_gym_ros 의 `gym_bridge_launch.py` 를 직접 쓸 때만 `~/sim_ws/src/f1tenth_gym_ros/config/sim.yaml` 의

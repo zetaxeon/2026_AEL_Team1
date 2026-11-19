@@ -1,0 +1,34 @@
+# CLAUDE.md — 2026_AEL_Team1 작업 메모
+
+F1TENTH 1조. 구간1 카메라 차선(`lane_follow` → `/drive_vision`), 구간2 LiDAR 덕트 통로·상자 회피(`gap_follow` → `/drive_lidar`),
+`mode_manager` 가 둘 중 하나를 `/drive` 로 넘김. ROS2 Humble, `colcon build --symlink-install` (워크스페이스 루트에서).
+
+## 규칙
+- main 직접 push 금지. 작업 브랜치(예: `brian/gap-follow`)에서 커밋, push 전 diff 요약 확인
+- 시스템 패키지(apt, pip, 특히 numpy) 설치·변경 전 반드시 사람에게 확인. 같은 PC 에서 CARLA 학습이 돌고 있으니 CARLA 프로세스는 건드리지 말 것
+- 파라미터는 전부 `team1_bringup/config/*.yaml`. 실수는 소수점 표기(1.0). 바꾸면 `docs/session_log.md` 에 기록
+- 실차 첫 주행 `max_speed` 1.0 이하. 차폭 0.31 / wheelbase 0.33 은 f1tenth_gym 기본값 = 임시값 (E0 실측 전)
+- 시뮬 평가는 venv/conda 끄고 시스템 `python3` (f110_gym 이 ~/.local). 그림(`plot_traces.py`)만 `python3 -I`
+- rviz 는 VS Code(snap) 터미널에서 죽음 → 일반 터미널
+
+## LiDAR 처리 (gap_follow, 자세한 표: docs/gap_follow_sim.md 6장)
+- 입력 `/scan`. 각도는 항상 angle_min·angle_increment·len(ranges) 로 계산 (인덱스 하드코딩 금지)
+  - 실차 YDLiDAR TEA: 1515점, 360°(뒤 60° 사각), 0°=정면 +90°=왼쪽, 무효 점 = 0(절반 정도), range_min 0.15, frame `laser_frame`
+  - 시뮬 f1tenth_gym: 1080점, 270°
+- `algorithm: baseline` = 수업 원본(버블 → 최대 gap → 가장 먼 점, 조향 = 목표 각도). 토글 무시
+- `algorithm: improved` = 1 값 정리(0·<0.15 → NaN, inf → max_range) → 2 짧은 NaN(≤5) 선형 보간 → 3 NaN 무시 중간값
+  → 4 ROI safety ±120° / select ±90° → 5 적응형 끊김점(λ10°, σ0.03, bp_ref near|current) + disparity 확장(half_width, np.fmin)
+  → 6 틈 = 거리 ≥ gap_threshold 연속, 실제 폭 ≥ min_gap_width, 목표 furthest|center|balanced, pp_steer
+  → 7 조향 변화량 제한 + 속도(조향·정면·측면 거리). 틈 후보 없으면 가장 먼 방향 min_speed, 정면 < stop_dist 만 정지
+- 토글(기존 이름): use_preprocess(1~4), use_disparity(5, disparity_mode fixed|adaptive), use_pp_steer(6),
+  use_steer_rate_limit(7), use_speed_control(7)
+- 프리셋: `gap_safe.yaml`(완주, = params.yaml), `gap_fast.yaml`(랩타임), `sim_baseline.yaml`(수업 원본)
+- 알려진 한계: 상자까지 거리 ≥ gap_threshold 면 상자 점이 틈에 포함 → center 가 정면(상자)을 가리킴. balanced 로 비교 중
+- 계산부 `gap_follow/gap_follow/core.py`(순수 함수, `python3 -m pytest gap_follow -q`), 노드 `gap_follow_node.py`
+  (실행 중 `ros2 param set`, `debug:=true` 면 /gap/scan_pre·scan_ext·breakpoints·target)
+- pp-steer-v1 태그 = 이전 구현(토글이 수업 흐름 위에 붙던 방식), `pp_top5_3laps.csv` 재현용
+
+## 시뮬 도구
+- 맵 `sim_tools/make_track_maps.py`(공지 261119 트랙 그림 기준, 치수는 가정), 평가 `sim_tools/eval_gap_follow.py`
+  (mode_manager 전환 재현, 카메라 구간은 중심선 추종), 그림 `sim_tools/plot_traces.py`
+- 기본 시험 맵 `track_w1.0_b0.4`, 한계 `b0.5`. 평가 결과 요약 csv 만 커밋(`*_trace.csv` 는 gitignore)
