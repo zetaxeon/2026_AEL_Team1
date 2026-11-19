@@ -1,0 +1,157 @@
+"""대회 트랙 근사 모델 (시뮬 전용) — 맵 생성과 자동 평가가 같이 쓴다.
+
+닫힌 타원형(stadium) 트랙, 반시계 방향 주행.
+  - 중심선: 직선 2개(길이 L) + 반원 2개(중심선 반지름 R)
+  - 원점 (0,0) = 트랙 중앙. 아래 직선 y=-R 에서 +x 방향으로 출발.
+  - 트랙 좌표 (s, off):
+      s   = 중심선 따라 진행 거리 [m], 아래 직선 왼쪽 끝(-L/2, -R)이 0, 반시계로 증가
+      off = 중심선에서 바깥쪽(+) / 안쪽(-) 거리 [m]. 반시계라 바깥 = 차 기준 오른쪽.
+
+s 구간:
+  [0, L)                 아래 직선 (+x 방향)
+  [L, L+πR)              오른쪽 반원
+  [L+πR, 2L+πR)          위 직선 (-x 방향)
+  [2L+πR, 2L+2πR)        왼쪽 반원
+"""
+
+from dataclasses import dataclass, field
+
+import numpy as np
+
+
+@dataclass
+class Box:
+    s: float            # 상자 중심의 진행 거리 [m]
+    side: str           # 'outer'(차 기준 오른쪽 벽) / 'inner'(왼쪽 벽)
+    length: float = 0.40   # 진행 방향 길이 [m]
+    block: float = 0.5     # 통로 폭 중 막는 비율
+
+
+@dataclass
+class Track:
+    width: float = 1.0          # 통로 폭 (벽 안쪽면 사이) [m]
+    L: float = 6.0              # 직선 길이 [m]
+    R: float = 1.5              # 반원 중심선 반지름 [m]
+    wall_t: float = 0.10        # 덕트 벽 두께 [m]
+    break_frac: float = 0.25    # 벽이 없는 구간(카메라 구간) 길이 / 전체 둘레, 위 직선 가운데
+    room_margin: float = 1.5    # 트랙 바깥 실내 벽까지 여유 [m]
+    boxes: list = field(default_factory=list)
+
+    @property
+    def perimeter(self):
+        return 2 * self.L + 2 * np.pi * self.R
+
+    @property
+    def break_range(self):
+        """벽이 없는 s 구간 (위 직선 가운데)."""
+        top0 = self.L + np.pi * self.R
+        length = min(self.break_frac * self.perimeter, self.L)
+        mid = top0 + self.L / 2
+        return mid - length / 2, mid + length / 2
+
+    # ── 좌표 변환 ──
+    def to_track(self, x, y):
+        """월드 (x, y) → (s, off). 배열 가능."""
+        x = np.asarray(x, dtype=float)
+        y = np.asarray(y, dtype=float)
+        L, R = self.L, self.R
+        h = L / 2
+        s = np.empty(np.broadcast(x, y).shape)
+        off = np.empty_like(s)
+        x, y = np.broadcast_to(x, s.shape), np.broadcast_to(y, s.shape)
+
+        right = x > h
+        left = x < -h
+        mid = ~right & ~left
+        bottom = mid & (y < 0)
+        top = mid & (y >= 0)
+
+        s[bottom] = x[bottom] + h
+        off[bottom] = -y[bottom] - R
+        s[top] = L + np.pi * R + (h - x[top])
+        off[top] = y[top] - R
+
+        phi = np.arctan2(y[right], x[right] - h)                 # -π/2 .. π/2
+        s[right] = L + R * (phi + np.pi / 2)
+        off[right] = np.hypot(x[right] - h, y[right]) - R
+
+        phi = np.mod(np.arctan2(y[left], x[left] + h), 2 * np.pi)  # π/2 .. 3π/2
+        s[left] = 2 * L + np.pi * R + R * (phi - np.pi / 2)
+        off[left] = np.hypot(x[left] + h, y[left]) - R
+        return s, off
+
+    def to_world(self, s, off=0.0):
+        """(s, off) → (x, y, 진행방향 yaw)."""
+        L, R, h = self.L, self.R, self.L / 2
+        s = float(np.mod(s, self.perimeter))
+        if s < L:
+            return -h + s, -R - off, 0.0
+        if s < L + np.pi * R:
+            a = (s - L) / R - np.pi / 2
+            r = R + off
+            return h + r * np.cos(a), r * np.sin(a), a + np.pi / 2
+        if s < 2 * L + np.pi * R:
+            d = s - L - np.pi * R
+            return h - d, R + off, np.pi
+        a = (s - 2 * L - np.pi * R) / R + np.pi / 2
+        r = R + off
+        return -h + r * np.cos(a), r * np.sin(a), a + np.pi / 2
+
+    def bounds(self):
+        ext = self.R + self.width / 2 + self.wall_t + self.room_margin
+        return (-self.L / 2 - ext, self.L / 2 + ext, -ext, ext)
+
+    # ── 점유 격자 ──
+    def occupancy(self, res):
+        """True = 장애물. (img, origin_x, origin_y). img[0] 이 가장 위(y 최대)."""
+        x0, x1, y0, y1 = self.bounds()
+        pad = 0.2
+        x0, x1, y0, y1 = x0 - pad, x1 + pad, y0 - pad, y1 + pad
+        w = int(np.ceil((x1 - x0) / res))
+        h = int(np.ceil((y1 - y0) / res))
+        xs = x0 + (np.arange(w) + 0.5) * res
+        ys = y0 + (np.arange(h)[::-1] + 0.5) * res
+        X, Y = np.meshgrid(xs, ys)
+        s, off = self.to_track(X, Y)
+        hw = self.width / 2
+
+        wall = (np.abs(off) >= hw) & (np.abs(off) <= hw + self.wall_t)
+        b0, b1 = self.break_range
+        wall &= ~((s >= b0) & (s <= b1))
+
+        for b in self.boxes:
+            ds = np.mod(s - b.s + self.perimeter / 2, self.perimeter) - self.perimeter / 2
+            along = np.abs(ds) <= b.length / 2
+            depth = self.width * b.block
+            if b.side == 'outer':
+                across = (off <= hw) & (off >= hw - depth)
+            else:
+                across = (off >= -hw) & (off <= -hw + depth)
+            wall |= along & across
+
+        # 실내 벽 (방 경계)
+        rx0, rx1, ry0, ry1 = self.bounds()
+        t = self.wall_t
+        room = ((X <= rx0 + t) | (X >= rx1 - t) | (Y <= ry0 + t) | (Y >= ry1 - t))
+        return wall | room, x0, y0
+
+
+CAR_WIDTH = 0.31   # ⚠ 임시값 = f1tenth_gym 기본 차폭 (실차 실측 전)
+
+
+def default_track(width, block=0.4):
+    """공통 레이아웃. 상자 3개: 아래 직선 2개(바깥/안쪽 번갈아), 왼쪽 반원 1개.
+
+    block = 상자 깊이 / 통로 폭. 상자 옆 남는 틈 = width*(1-block).
+    """
+    t = Track(width=width)
+    left_mid = 2 * t.L + np.pi * t.R + np.pi * t.R / 2
+    t.boxes = [Box(s=2.0, side='outer', block=block),
+               Box(s=4.5, side='inner', block=block),
+               Box(s=left_mid, side='outer', block=block)]
+    return t
+
+
+def lidar_start_s(track, lead=0.3):
+    """LiDAR 구간 평가 출발점 = 카메라 구간(벽 없음) 끝 + lead."""
+    return track.break_range[1] + lead

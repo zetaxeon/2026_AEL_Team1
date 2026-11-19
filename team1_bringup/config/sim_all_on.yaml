@@ -1,0 +1,7 @@
+# 시뮬: 기능 스위치 전부 on. 나머지 값은 params.yaml 그대로 (max_speed 1.0).
+gap_follow:
+  ros__parameters:
+    use_preprocess: true
+    use_disparity: true
+    use_speed_control: true
+    use_steer_rate_limit: true

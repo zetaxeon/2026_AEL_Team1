@@ -1,0 +1,117 @@
+# Gap follow 시뮬 평가 (구간2 LiDAR)
+
+> 작성: 2026-11-19, 브랜치 `brian/gap-follow`. 수치는 전부 시뮬(f1tenth_gym) 결과.
+> 차 크기 0.58×0.31 m, 휠베이스 0.33 m 는 **f1tenth_gym 기본값 = 임시값** (실차 실측 후 수정).
+
+## 1. 기준선 = 수업 템플릿 방식
+
+`gap_follow/gap_follow/core.py` 는 수업 `reactive_node.py` 흐름(전처리 → 버블 → 최대 gap → 목표점 → 조향/속도)을
+그대로 따르고, 기능 스위치 4개를 전부 끄면 수업 방식이 된다. 시뮬 기준선 설정 파일: `team1_bringup/config/sim_baseline.yaml`.
+
+| 항목 | 수업 템플릿 (주석/기본값) | 팀 기준선 (`params.yaml`) | 비고 |
+|---|---|---|---|
+| 앞쪽 시야 | `field_of_view` 180° | `baseline_fov_deg` 180.0 | 같음 |
+| 최대 거리 | `max_lidar_distance` 10.0 m | `baseline_max_range` 10.0 | 같음 |
+| 이상값 | nan·-inf→0, +inf→max, clip [0, max] | 같음 | |
+| 평활화 | 이동평균 5개, `np.convolve(mode='same')` | `smoothing_window` 5, same | 같음 |
+| 버블 | 반경 0.45 m, 각도 `arctan2(r, d)` | `bubble_radius` 0.45 | 같음 |
+| 최대 gap | 0보다 큰 연속 구간 중 최장 | `gap_min_range` 0.0 | 같음 |
+| 목표점 | gap 안 최댓값 `argmax` (첫 번째) | 같음 | 동률 가운데 고르기는 `use_preprocess` 일 때만 |
+| 최대 조향 | 24° | `max_steering_angle_deg` 24.0 | 같음 |
+| 속도 (직선/코너/급코너) | 1.5 / 1.0 / 0.5 m/s | 1.5 / 1.0 / 0.5 | 같음 |
+| 속도 기준 | 앞 < 0.7 m → 급코너, 앞 < 2.5 m 또는 \|조향\| > 20° → 급코너, > 10° → 코너 | `front_stop_distance` 0.7, `front_slowdown_distance` 2.5, `sharp_steer_deg` 20.0, `corner_steer_deg` 10.0 | 같음. 수업은 20°/10° 하드코딩 → 파라미터로 뺌. 두 번째 조건의 반환값은 템플릿 빈칸이라 주석("급코너 속도")대로 해석 |
+| 앞쪽 거리 | 정면 ±5° 구간을 따로 잘라 이동평균 후 양수 중간값 | `front_half_angle_deg` 5.0, 같은 방식 | 처음엔 180° 전처리 결과를 썼다가 **수업 방식으로 맞춤** |
+| 속도 상한 | 없음 | `max_speed` (항상 적용) | 실차 안전용. `params.yaml` 은 1.0, `sim_baseline.yaml` 은 1.5 로 올려 수업과 같게 |
+| gap 없음 | (0,0) → 0번 빔 방향으로 조향 | 속도 0 (정지) | 안전용으로 의도적으로 다름. 시뮬에서는 발생하지 않음 |
+
+## 2. 시뮬 트랙 맵
+
+`python3 -I sim_tools/make_track_maps.py --preview` → `team1_bringup/maps/track_w{폭}_b{막는비율}.*`, 미리보기 `docs/figures/*_preview.png`
+
+- 닫힌 stadium 트랙, 반시계. 직선 6 m ×2, 반원 중심선 반지름 1.5 m, 둘레 21.42 m (**대회 사양 미공개 → 가정값**)
+- 벽(덕트) 두께 0.1 m, 위 직선 가운데 둘레 1/4(5.36 m)는 벽 없음 = 카메라 구간
+- 상자 3개 (진행 방향 길이 0.4 m): 아래 직선 바깥 벽 s=2.0, 아래 직선 안쪽 벽 s=4.5, 왼쪽 반원 바깥 벽 s=19.07
+- 상자 깊이 = 통로 폭 × `block`. **기본 시험 block 0.4, 한계 시험 block 0.5**
+
+| 맵 | 통로 폭 | block | 상자 옆 틈 | **틈 − 차폭** | 용도 |
+|---|---|---|---|---|---|
+| track_w1.0_b0.3 | 1.0 | 0.3 | 0.70 | +0.39 | 쉬움 |
+| track_w1.0_b0.4 | 1.0 | 0.4 | 0.60 | +0.29 | **기본** |
+| track_w1.0_b0.5 | 1.0 | 0.5 | 0.50 | +0.19 | 한계 |
+| track_w0.8_b0.4 | 0.8 | 0.4 | 0.48 | +0.17 | 기본 (좁은 통로) |
+| track_w1.2_b0.4 | 1.2 | 0.4 | 0.72 | +0.41 | 기본 (넓은 통로) |
+
+## 3. 평가 방법
+
+`sim_tools/eval_gap_follow.py` — ROS 없이 f1tenth_gym 을 직접 step 하며 `core.compute_drive` 호출 (50회 ≈ 5초).
+
+- **LiDAR 구간 평가**: 카메라 구간 끝(맵 meta 의 `lidar_start`)에서 출발 → 다음 카메라 구간 시작에 닿으면 완주. 시간 = LiDAR 구간 시간
+- 출발 자세 랜덤화 (s ±0.3 m, 횡 ±0.1×폭, yaw ±5°, seed = 회차) → 같은 설정도 매회 조금 다름
+- 제어 20 Hz (실차 LiDAR), 물리 0.01 s. 시뮬 LiDAR 270°/1080점, 차 앞 0.275 m
+- 충돌 = 차 외곽(0.58×0.31)이 맵 벽에 닿음. gym 내장 TTC 판정은 끔 (벽에서 0.18 m 떨어져도 충돌로 잡고 차를 세웠음)
+- 결과 CSV: `sim_tools/results/{baseline,all_on}.csv` (1회 = 1행: 완주, 충돌 x/y/s, 랩타임, 최소 여유, 조향 변화율, 계산시간)
+
+```bash
+cd ~/sim_ws/src/2026_AEL_Team1        # venv/conda 끄고 시스템 python3
+python3 sim_tools/eval_gap_follow.py -n 10 --trace --tag baseline --overrides team1_bringup/config/sim_baseline.yaml \
+  --maps track_w1.0_b0.3 track_w1.0_b0.4 track_w1.0_b0.5 track_w0.8_b0.4 track_w1.2_b0.4
+python3 sim_tools/eval_gap_follow.py -n 10 --trace --tag all_on --overrides team1_bringup/config/sim_all_on.yaml \
+  --maps track_w1.0_b0.3 track_w1.0_b0.4 track_w1.0_b0.5 track_w0.8_b0.4 track_w1.2_b0.4
+python3 -I sim_tools/plot_traces.py --map track_w1.0_b0.4 --out docs/figures/traj_track_w1.0_b0.4.png \
+  --trace baseline=sim_tools/results/baseline_track_w1.0_b0.4_0_trace.csv \
+  --trace all_on=sim_tools/results/all_on_track_w1.0_b0.4_0_trace.csv
+```
+(`plot_traces.py` 만 `python3 -I`: `~/.local` matplotlib 이 numpy≥1.23 을 요구해 시스템 numpy 1.22 와 충돌. `eval` 은 `-I` 금지 — f110_gym 이 `~/.local` 에 있음)
+
+## 4. 결과 (2026-11-19, 각 10회)
+
+- baseline = `sim_baseline.yaml` (스위치 전부 off, 최대 1.5 m/s)
+- all_on = `sim_all_on.yaml` (스위치 전부 on, **튜닝 전 기본값**, 최대 1.0 m/s)
+
+| 설정 | 맵 | 틈−차폭 [m] | 완주 | 진행 거리 중앙값 [m] | 충돌 s 중앙값 | 조향 변화율 평균 [°/s] | 계산 [ms] |
+|---|---|---|---|---|---|---|---|
+| baseline | track_w1.0_b0.3 | +0.39 | 0/10 | 0.89 | 17.71 | 14.2 | 0.26 |
+| baseline | track_w1.0_b0.4 | +0.29 | 0/10 | 1.02 | 17.80 | 13.0 | 0.25 |
+| baseline | track_w1.0_b0.5 | +0.19 | 0/10 | 1.35 | 18.27 | 23.5 | 0.25 |
+| baseline | track_w0.8_b0.4 | +0.17 | 0/10 | 0.89 | 17.77 | 20.1 | 0.25 |
+| baseline | track_w1.2_b0.4 | +0.41 | 0/10 | 1.06 | 17.88 | 11.5 | 0.25 |
+| all_on | track_w1.0_b0.3 | +0.39 | 0/10 | 1.29 | 18.08 | 25.7 | 0.55 |
+| all_on | track_w1.0_b0.4 | +0.29 | 0/10 | 1.52 | 18.29 | 55.6 | 0.55 |
+| all_on | track_w1.0_b0.5 | +0.19 | 0/10 | 1.91 | 18.67 | 76.3 | 0.55 |
+| all_on | track_w0.8_b0.4 | +0.17 | 0/10 | 1.04 | 17.82 | 39.2 | 0.54 |
+| all_on | track_w1.2_b0.4 | +0.41 | 0/10 | 1.46 | 18.23 | 36.1 | 0.55 |
+
+**해석**: 두 설정 모두 출발 직후 왼쪽 반원(s 16.71~21.42)에 들어가며 **안쪽 벽**에 부딪힌다 (반원 안 상자 s=19.07 보다 앞).
+Gap follow 가 "가장 먼 점"을 쫓으면 그 점이 안쪽 벽 접선 방향에 생겨 코너 안쪽을 파고드는 전형적인 문제.
+상자 틈(틈−차폭)과 무관하게 실패하므로 **다음 개선 1순위는 커브 안쪽 파고들기**.
+
+![w1.0 b0.4](figures/traj_track_w1.0_b0.4.png)
+
+다른 맵: [w1.0_b0.3](figures/traj_track_w1.0_b0.3.png) · [w1.0_b0.5](figures/traj_track_w1.0_b0.5.png) ·
+[w0.8_b0.4](figures/traj_track_w0.8_b0.4.png) · [w1.2_b0.4](figures/traj_track_w1.2_b0.4.png)
+
+## 5. ROS 로 확인 (rviz)
+
+VS Code(snap) 터미널에서는 rviz 가 죽는다 → **일반 터미널(Ctrl+Alt+T)**.
+
+```bash
+deactivate 2>/dev/null; conda deactivate 2>/dev/null   # venv/conda 켜져 있으면 끄기
+source /opt/ros/humble/setup.bash
+cd ~/sim_ws && colcon build --symlink-install --packages-select gap_follow team1_bringup
+source ~/sim_ws/install/setup.bash
+ros2 launch team1_bringup sim_track_launch.py \
+  map:=track_w1.0_b0.4 sx:=-2.9781 sy:=1.5 stheta:=3.1416 \
+  overrides:=$HOME/sim_ws/src/2026_AEL_Team1/team1_bringup/config/sim_baseline.yaml
+```
+
+- `map:=` team1_bringup/maps 안 이름(확장자 없이) 또는 확장자 없는 절대경로 (예: `map:=$HOME/sim_ws/src/f1tenth_gym_ros/maps/levine`)
+- `sx sy stheta` 출발 자세 [m, m, rad]. 트랙 맵의 LiDAR 구간 출발점은 `team1_bringup/maps/<맵>_meta.yaml` 의 `lidar_start`
+- `overrides:=` params.yaml 위에 덮어쓸 파일. 기능 전부 on 은 `sim_all_on.yaml`, 생략하면 params.yaml 그대로(실차 설정)
+- `rviz:=false` rviz 없이, `gap_follow:=false` 시뮬만 띄우고 노드는 따로 실행
+- 이 launch 는 f1tenth_gym_ros 의 `config/sim.yaml` 을 읽고 map_path·sx·sy·stheta 만 덮어쓰므로 **sim.yaml 수정 불필요**.
+  (f1tenth_gym_ros 의 `gym_bridge_launch.py` 를 직접 쓸 때만 `~/sim_ws/src/f1tenth_gym_ros/config/sim.yaml` 의
+  `map_path`(45줄), `sx`/`sy`/`stheta`(52~54줄)를 고쳐야 함)
+- 맵 파일을 지우거나 이름을 바꾼 뒤 빌드가 `can't copy ... doesn't exist` 로 실패하면
+  `rm -rf ~/sim_ws/build/team1_bringup ~/sim_ws/install/team1_bringup` 후 다시 빌드 (깨진 symlink)
+- 참고: ROS 경로는 LiDAR 250 Hz 로 제어(평가 스크립트는 실차와 같은 20 Hz)라서 궤적이 평가 결과와 다를 수 있다.
+  또 f1tenth_gym_ros 는 벽에 닿아도 차를 멈추지 않으므로(통과함) rviz 에서 충돌 여부를 눈으로 확인할 것

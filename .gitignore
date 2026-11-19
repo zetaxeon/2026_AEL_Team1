@@ -25,3 +25,6 @@ __pycache__/
 .vscode/
 .idea/
 .DS_Store
+
+# 시뮬 평가 궤적 (eval_gap_follow.py --trace). 요약 CSV(<tag>.csv)와 docs/figures 그림만 커밋
+sim_tools/results/*_trace.csv

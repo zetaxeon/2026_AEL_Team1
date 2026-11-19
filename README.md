@@ -56,5 +56,5 @@ ros2 launch team1_bringup team1_launch.py lidar_exec:=<수업 LiDAR 노드 실�
 
 ```bash
 cd ~/f1tenth_ws/src/2026_AEL_Team1
-python3 -m pytest mode_manager lane_follow
+python3 -m pytest mode_manager lane_follow gap_follow
 ```

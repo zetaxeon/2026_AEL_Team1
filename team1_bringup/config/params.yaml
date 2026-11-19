@@ -21,8 +21,60 @@ lane_follow:
     hsv_high: [36, 255, 255]
     horizon_row_ratio: 0.45
     lookahead: 1.0
-    wheelbase: 0.33
+    wheelbase: 0.33              # ⚠ 임시값 = f1tenth_gym 기본(lf+lr). 실차 실측 후 수정
     max_steer: 0.36
     v_max: 1.5
     v_min: 0.8
     debug_image: true
+
+# 구간2 LiDAR Follow the Gap (gap_follow/gap_follow/core.py)
+# 스위치 4개를 전부 false 로 두면 수업(ailab reactive_node) 방식 기준선.
+# 실수 파라미터는 반드시 소수점 표기 (1 이 아니라 1.0) — ROS 파라미터 타입 검사.
+gap_follow:
+  ros__parameters:
+    scan_topic: "/scan"
+    drive_topic: "/drive"          # team1_launch.py 가 /drive_lidar 로 리매핑
+    timing_log_period: 2.0         # [s] 콜백 처리시간 로그 주기
+
+    # ── 기능 스위치 ──
+    use_preprocess: false          # 0/inf/nan 무효, 15cm 안 제거, ±120°·5m ROI, 중간값 필터
+    use_disparity: false           # 차폭+여유 disparity extender
+    use_speed_control: false       # 조향·앞쪽 거리 연속 감속 (false면 수업 계단식)
+    use_steer_rate_limit: false    # 조향 변화량 제한
+
+    # ── 기준선(수업) 전처리 ──
+    baseline_fov_deg: 180.0
+    baseline_max_range: 10.0
+    smoothing_window: 5
+
+    # ── use_preprocess ──
+    roi_half_angle_deg: 120.0
+    roi_max_range: 5.0
+    min_valid_range: 0.15          # YDLiDAR TEA 근처 10~15cm 가짜 점
+    median_window: 5
+
+    # ── 버블 / gap ──
+    bubble_radius: 0.45
+    gap_min_range: 0.0
+
+    # ── use_disparity ──
+    car_width: 0.31                # [m] ⚠ 임시값 = f1tenth_gym 기본 차폭. 실차 실측 후 수정
+    disparity_margin: 0.10
+    disparity_threshold: 0.30
+
+    # ── 조향 ──
+    max_steering_angle_deg: 24.0
+    max_steer_rate_deg: 360.0      # [deg/s]
+
+    # ── 속도 ──
+    max_speed: 1.0                 # 최종 상한, 항상 적용. 실차 첫 주행 1.0 이하!
+    straight_speed: 1.5            # 수업 계단식 (max_speed 로 잘림)
+    corner_speed: 1.0
+    sharp_corner_speed: 0.5
+    sharp_steer_deg: 20.0          # 수업 계단식 기준각
+    corner_steer_deg: 10.0
+    front_half_angle_deg: 5.0
+    front_slowdown_distance: 2.5
+    front_stop_distance: 0.7
+    min_speed: 0.5                 # use_speed_control 하한
+    speed_steer_gain: 1.0

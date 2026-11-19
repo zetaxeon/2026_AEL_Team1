@@ -1,0 +1,10 @@
+# 시뮬 기준선 = 수업(ailab reactive_node) 방식. params.yaml 위에 덮어씀.
+#   ros2 launch team1_bringup sim_track_launch.py overrides:=<이 파일>
+#   python3 sim_tools/eval_gap_follow.py --overrides team1_bringup/config/sim_baseline.yaml
+gap_follow:
+  ros__parameters:
+    use_preprocess: false
+    use_disparity: false
+    use_speed_control: false
+    use_steer_rate_limit: false
+    max_speed: 1.5      # 수업 straight_speed 가 잘리지 않게 (수업 코드엔 상한 없음)

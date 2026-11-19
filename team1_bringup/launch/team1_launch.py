@@ -3,11 +3,11 @@
 f1tenth_stack(bringup_launch.py)과 카메라 드라이버는 별도 터미널에서 먼저 띄운다.
 
   ros2 launch team1_bringup team1_launch.py
-  ros2 launch team1_bringup team1_launch.py lidar_exec:=gap_follow_node.py
+  ros2 launch team1_bringup team1_launch.py lidar_exec:=''          # LiDAR 노드 끔
   ros2 launch team1_bringup team1_launch.py lidar_pkg:=wall_follow lidar_exec:=wall_follow_node.py
 
-LiDAR 노드는 수업 코드를 복사해 넣은 뒤 lidar_pkg / lidar_exec 를 지정해야 켜진다
-(기본값 '' = 끔). 출력 /drive 는 /drive_lidar 로 리매핑된다.
+LiDAR 노드 기본값은 gap_follow/gap_follow_node. 출력 /drive 는 /drive_lidar 로 리매핑되고,
+파라미터는 config/params.yaml 의 gap_follow 섹션.
 """
 
 import os
@@ -30,7 +30,7 @@ def generate_launch_description():
 
     return LaunchDescription([
         DeclareLaunchArgument('lidar_pkg', default_value='gap_follow'),
-        DeclareLaunchArgument('lidar_exec', default_value='',
+        DeclareLaunchArgument('lidar_exec', default_value='gap_follow_node',
                               description="LiDAR 실행파일 이름. ''이면 LiDAR 노드 끔"),
         DeclareLaunchArgument('use_vision', default_value='true'),
 
@@ -42,7 +42,7 @@ def generate_launch_description():
              condition=IfCondition(use_vision)),
 
         Node(package=lidar_pkg, executable=lidar_exec,
-             output='screen',
+             parameters=[params], output='screen',
              remappings=[('/drive', '/drive_lidar')],
              condition=IfCondition(PythonExpression(["'", lidar_exec, "' != ''"]))),
     ])
