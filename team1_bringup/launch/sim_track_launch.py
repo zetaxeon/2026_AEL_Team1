@@ -7,6 +7,7 @@ rviz 는 VS Code(snap) 터미널에서 죽으므로 일반 터미널에서 실�
   ros2 launch team1_bringup sim_track_launch.py map:=track_w1.0 sx:=0.0 sy:=0.0 stheta:=0.0
   ros2 launch team1_bringup sim_track_launch.py rviz:=false gap_follow:=false
   ros2 launch team1_bringup sim_track_launch.py overrides:=/path/override.yaml
+  ros2 launch team1_bringup sim_track_launch.py preset:=gap_fast debug:=true rviz_config:=<rviz 파일>
 
 map: team1_bringup/maps/ 안의 이름(확장자 없이) 또는 확장자 없는 절대경로.
 """
@@ -51,13 +52,16 @@ def _setup(context):
              remappings=[('/robot_description', 'ego_robot_description')]),
     ]
     if lc['rviz'].lower() == 'true':
+        rviz_cfg = lc['rviz_config'] or os.path.join(gym_share, 'launch', 'gym_bridge.rviz')
         actions.append(Node(package='rviz2', executable='rviz2', name='rviz',
-                            arguments=['-d', os.path.join(gym_share, 'launch',
-                                                          'gym_bridge.rviz')]))
+                            arguments=['-d', rviz_cfg]))
     if lc['gap_follow'].lower() == 'true':
         params = [os.path.join(team_share, 'config', 'params.yaml')]
+        if lc['preset']:
+            params.append(os.path.join(team_share, 'config', lc['preset'] + '.yaml'))
         if lc['overrides']:
             params.append(lc['overrides'])
+        params.append({'debug': lc['debug'].lower() == 'true'})
         actions.append(Node(package='gap_follow', executable='gap_follow_node',
                             name='gap_follow', parameters=params, output='screen'))
     return actions
@@ -71,6 +75,10 @@ def generate_launch_description():
         DeclareLaunchArgument('stheta', default_value='0.0'),
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument('gap_follow', default_value='true'),
+        DeclareLaunchArgument('preset', default_value='',
+                              description='config/<이름>.yaml 프리셋 (gap_safe | gap_fast | sim_baseline)'),
+        DeclareLaunchArgument('debug', default_value='false', description='/gap/* 디버그 토픽'),
+        DeclareLaunchArgument('rviz_config', default_value='', description='rviz 설정 파일 (기본 gym_bridge.rviz)'),
         DeclareLaunchArgument('overrides', default_value='',
                               description='gap_follow params.yaml 위에 덮어쓸 yaml (선택)'),
         OpaqueFunction(function=_setup),
