@@ -6,6 +6,7 @@
       --trace all_on=sim_tools/results/all_on_track_w1.0_b0.4_0_trace.csv
 
 python3 -I 로 실행 (~/.local 의 matplotlib 이 numpy>=1.23 을 요구해서 시스템 numpy 1.22 와 충돌).
+trace 에 lidar 열이 있으면: 점선 = 중심선 추종(카메라 대용), 실선 = gap follow, ▲ = LiDAR 전환점.
 그림 글자는 영어 (한글 폰트 없는 PC/Jetson 에서도 깨지지 않게). 궤적 끝이 x 표시면 충돌, o 면 완주(카메라 구간 도착)/시간초과.
 """
 
@@ -43,16 +44,21 @@ def main():
         b0, b1 = tr.break_s
         xs = [tr.to_world(s)[:2] for s in np.linspace(b0, b1, 30)]
         ax.plot(*np.array(xs).T, color='gold', lw=6, alpha=0.4, label='camera section (no walls)')
-        if tr.lidar_start:
-            ls = tr.lidar_start
-            ax.annotate('', xy=(ls['x'] + 0.5 * np.cos(ls['yaw']), ls['y'] + 0.5 * np.sin(ls['yaw'])),
-                        xytext=(ls['x'], ls['y']), arrowprops=dict(color='k', width=2))
 
     for i, spec in enumerate(a.trace):
         label, path = spec.split('=', 1)
         d = np.genfromtxt(path, delimiter=',', names=True)
         c = COLORS[i % len(COLORS)]
-        ax.plot(d['x'], d['y'], color=c, lw=2, label=label)
+        if 'lidar' in d.dtype.names and (d['lidar'] < 0.5).any():
+            # 중심선 추종(카메라 대용) 구간은 점선, LiDAR(gap follow) 구간은 실선, 전환점 ▲
+            on = d['lidar'] > 0.5
+            i = int(np.argmax(on)) if on.any() else len(d)
+            ax.plot(d['x'][:i + 1], d['y'][:i + 1], color=c, lw=1.5, ls='--', alpha=0.7)
+            ax.plot(d['x'][i:], d['y'][i:], color=c, lw=2, label=label)
+            if on.any():
+                ax.plot(d['x'][i], d['y'][i], '^', color=c, ms=11, mec='k')
+        else:
+            ax.plot(d['x'], d['y'], color=c, lw=2, label=label)
         crashed = footprint_hit(m, d['x'][-1], d['y'][-1], d['yaw'][-1]) or \
             footprint_hit(m, d['x'][-1] + 0.02 * np.cos(d['yaw'][-1]),
                           d['y'][-1] + 0.02 * np.sin(d['yaw'][-1]), d['yaw'][-1])
