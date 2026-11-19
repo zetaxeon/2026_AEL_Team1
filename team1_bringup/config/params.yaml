@@ -21,7 +21,7 @@ lane_follow:
     hsv_high: [36, 255, 255]
     horizon_row_ratio: 0.45
     lookahead: 1.0
-    wheelbase: 0.33              # ⚠ 임시값 = f1tenth_gym 기본(lf+lr). 실차 실측 후 수정
+    wheelbase: 0.33              # [m] 실측 (11/19)
     max_steer: 0.36
     v_max: 1.5
     v_min: 0.8
@@ -70,7 +70,7 @@ gap_follow:
     sigma: 0.03
     bp_ref: "near"                 # near = min(r_i, r_i+1) | current = r_i+1 (ForzaETH·UNICORN)
     half_width: 0.20               # [m] 차폭/2 0.155 + 여유. 실험 4: 0.15/0.20/0.25 중 최소 여유 최대
-    car_width: 0.31                # [m] ⚠ 임시값 = f1tenth_gym 기본 차폭. 실차 실측 후 수정
+    car_width: 0.31                # [m] 실측 (11/19)
 
     # ── 6 틈 선택 ──
     gap_threshold_mode: "fixed"    # fixed: gap_threshold | relative: select 범위 최대 거리(확장 전) × ratio, 하한 min
@@ -82,8 +82,9 @@ gap_follow:
     balance_lookahead: 1.5         # [m] balanced 좌우 여유 비교 거리
 
     # ── 조향 ──
-    max_steering_angle_deg: 24.0
-    wheelbase: 0.33                # [m] use_pp_steer. 시뮬 기본값 (TODO: E0에서 실차 실측)
+    max_steering_angle_deg: 24.0   # 실측 약 24° (11/19)
+    wheelbase: 0.33                # [m] use_pp_steer. 실측 (11/19)
+    lidar_offset_x: 0.29           # [m] LiDAR: 뒷축에서 앞으로 0.29, 바닥에서 0.13 (실측 11/19). pp_steer 를 뒷축 기준으로 계산
     pp_lookahead_min: 0.5          # [m] 목표점 거리 제한
     pp_lookahead_max: 2.25         # pp-steer-v1 3바퀴 결과: 전환 구간 최소 여유 21 cm
     max_steer_rate_deg: 360.0      # [deg/s]

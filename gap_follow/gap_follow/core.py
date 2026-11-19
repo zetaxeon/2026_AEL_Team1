@@ -77,7 +77,7 @@ class GapFollowConfig:
     sigma: float = 0.03                  # [m] adaptive: 거리 노이즈 σ
     bp_ref: str = 'near'                 # adaptive 기준 거리: near=min(r_i, r_i+1) | current=r_i+1 (ForzaETH/UNICORN: 현재 점)
     half_width: float = 0.20             # [m] 모서리를 먼 쪽으로 덮는 폭 (차폭/2 0.155 + 여유). 시뮬 b0.4 최소 여유 최대(4 cm)
-    car_width: float = 0.31              # [m] ⚠ 임시값 = f1tenth_gym 기본 차폭. 측면 거리 계산에 사용
+    car_width: float = 0.31              # [m] 실측 (11/19). 측면 거리 계산에 사용
 
     # ── 6 틈 선택 ──
     gap_threshold_mode: str = 'fixed'    # fixed: gap_threshold | relative: select 범위 최대 거리 × ratio (≥ min)
@@ -89,8 +89,9 @@ class GapFollowConfig:
     balance_lookahead: float = 1.5       # [m] balanced: 목표 방향 앞 이 거리 안의 점으로 좌우 여유 비교
 
     # ── 조향 ──
-    max_steering_angle_deg: float = 24.0
-    wheelbase: float = 0.33              # [m] use_pp_steer. 시뮬 기본값 (TODO: E0에서 실차 실측)
+    max_steering_angle_deg: float = 24.0  # 실측 약 24° (11/19)
+    wheelbase: float = 0.33              # [m] use_pp_steer. 실측 (11/19)
+    lidar_offset_x: float = 0.29         # [m] LiDAR 가 뒷축에서 앞으로. 실측 (11/19, 높이 0.13 m)
     pp_lookahead_min: float = 0.5        # [m] use_pp_steer: 목표점 거리를 이 범위로 제한
     pp_lookahead_max: float = 2.25
     max_steer_rate_deg: float = 360.0    # [deg/s] use_steer_rate_limit
@@ -182,10 +183,15 @@ def speed_control(front, steer, cfg, side_clear=np.inf):
     return float(np.clip(min(v_steer, v_front, v_side), vmin, vmax))
 
 
-def pure_pursuit_steer(alpha, dist, wheelbase, ld_min, ld_max):
-    """목표점 (차 기준 각도 alpha[rad], 거리 dist[m]) → 조향각. ld 는 [ld_min, ld_max] 로 제한."""
-    ld = float(np.clip(dist, ld_min, ld_max))
-    return float(np.arctan2(2.0 * wheelbase * np.sin(alpha), ld))
+def pure_pursuit_steer(alpha, dist, wheelbase, ld_min, ld_max, lidar_x=0.0):
+    """목표점 (LiDAR 기준 각도 alpha[rad], 거리 dist[m]) → 조향각.
+    pure pursuit 는 뒷축 기준이므로 LiDAR 가 뒷축에서 앞으로 lidar_x[m] 인 만큼 옮겨서 계산.
+    ld(뒷축→목표) 는 [ld_min, ld_max] 로 제한."""
+    x = dist * np.cos(alpha) + lidar_x
+    y = dist * np.sin(alpha)
+    a = np.arctan2(y, x)
+    ld = float(np.clip(np.hypot(x, y), ld_min, ld_max))
+    return float(np.arctan2(2.0 * wheelbase * np.sin(a), ld))
 
 
 def limit_steer_rate(prev, target, max_rate_rad_s, dt):
@@ -548,8 +554,8 @@ def compute_drive_improved(ranges, angle_min, angle_increment, cfg, range_max=np
 
     max_steer = np.deg2rad(cfg.max_steering_angle_deg)
     if cfg.use_pp_steer:
-        steer = pure_pursuit_steer(alpha, tdist, cfg.wheelbase,
-                                   cfg.pp_lookahead_min, cfg.pp_lookahead_max)
+        steer = pure_pursuit_steer(alpha, tdist, cfg.wheelbase, cfg.pp_lookahead_min,
+                                   cfg.pp_lookahead_max, cfg.lidar_offset_x)
     else:
         steer = alpha
     steer = float(np.clip(steer, -max_steer, max_steer))

@@ -50,9 +50,10 @@ from mode_manager.switch_logic import LIDAR, VISION, SectionSwitcher, sector_min
 
 MAPS = os.path.join(REPO, 'team1_bringup', 'maps')
 PARAMS = os.path.join(REPO, 'team1_bringup', 'config', 'params.yaml')
-CAR_L, CAR_W = 0.58, 0.31             # ⚠ 임시값 = f1tenth_gym 기본 차 크기 (실차 실측 전)
+CAR_L, CAR_W = 0.58, 0.31             # 폭 0.31 실측(11/19), 길이 0.58 은 ⚠ 임시값 (f1tenth_gym 기본)
+FOOT_X = 0.33 / 2                     # [m] 외곽 중심 = 뒷축(차 위치)에서 앞으로 wheelbase/2 (차체 중앙 근사)
 SCAN_FOV, SCAN_N = 4.7, 1080          # f1tenth_gym 기본 LiDAR
-LIDAR_DIST = 0.275                    # f1tenth_gym_ros sim.yaml scan_distance_to_base_link
+LIDAR_DIST = 0.29                     # [m] 뒷축→LiDAR (실측 11/19. f1tenth_gym 기본 0.275, lidar_dist = LiDAR-뒷축 거리)
 
 
 # ───────────────────────── 설정 ─────────────────────────
@@ -119,6 +120,7 @@ def load_map(name):
 _gx, _gy = np.meshgrid(np.linspace(-CAR_L / 2, CAR_L / 2, 9), np.linspace(-CAR_W / 2, CAR_W / 2, 5))
 FOOT = np.c_[_gx.ravel(), _gy.ravel()]
 FOOT = FOOT[(np.abs(FOOT[:, 0]) == CAR_L / 2) | (np.abs(FOOT[:, 1]) == CAR_W / 2)]  # 외곽만
+FOOT[:, 0] += FOOT_X
 
 
 def to_pix(m, x, y):

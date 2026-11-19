@@ -33,6 +33,7 @@ def _setup(context):
         'map_img_ext': '.png',
         'sx': float(lc['sx']), 'sy': float(lc['sy']), 'stheta': float(lc['stheta']),
         'num_agent': 1,
+        'scan_distance_to_base_link': 0.29,   # 실측 뒷축→LiDAR (11/19). rviz 차 모델(xacro)은 0.275 그대로
         'kb_teleop': False,
     }
     actions = [

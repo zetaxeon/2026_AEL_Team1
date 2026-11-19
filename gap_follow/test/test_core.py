@@ -296,6 +296,17 @@ def test_pure_pursuit_steer_much_smaller_than_bearing_for_far_target():
     assert pure_pursuit_steer(0.0, 3.0, 0.33, 0.5, 2.0) == 0.0
 
 
+def test_pure_pursuit_uses_rear_axle_frame():
+    # LiDAR 가 뒷축 앞 0.29 m: 같은 LiDAR 기준 목표라도 뒷축에서 보면 각도가 작아져 조향이 작다
+    a = np.deg2rad(30.0)
+    st0 = pure_pursuit_steer(a, 1.0, 0.33, 0.5, 5.0, lidar_x=0.0)
+    st1 = pure_pursuit_steer(a, 1.0, 0.33, 0.5, 5.0, lidar_x=0.29)
+    x, y = np.cos(a) + 0.29, np.sin(a)
+    assert st1 == pytest.approx(np.arctan2(2 * 0.33 * np.sin(np.arctan2(y, x)), np.hypot(x, y)))
+    assert 0 < st1 < st0
+    assert pure_pursuit_steer(0.0, 2.0, 0.33, 0.5, 5.0, lidar_x=0.29) == 0.0
+
+
 def test_steer_rate_limit():
     assert limit_steer_rate(0.0, 1.0, 2.0, 0.05) == pytest.approx(0.1)
     assert limit_steer_rate(0.0, -0.05, 2.0, 0.05) == pytest.approx(-0.05)
