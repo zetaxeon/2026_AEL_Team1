@@ -11,12 +11,11 @@ gap_follow:
     use_speed_control: true
     disparity_mode: "adaptive"
     bp_ref: "near"
-    half_width: 0.25        # ⚠ 미확정 (실험 4)
-    gap_threshold_mode: "relative"
-    gap_threshold_ratio: 0.5
-    gap_threshold_min: 1.0
+    half_width: 0.20        # 실험 4: 최소 여유 4.0 cm (0.15: 2.0, 0.25: 2.8)
+    gap_threshold_mode: "fixed"   # relative 는 시뮬 b0.4 0/5 (docs 7장)
+    gap_threshold: 1.0
     min_gap_width: 0.31
-    target_mode: "balanced" # 실험 전 임시 기본 (실험 4 에서 비교)
+    target_mode: "center"   # balanced 는 시뮬 b0.4 0/5 (docs 7장)
     pp_lookahead_max: 2.25
     max_steer_rate_deg: 360.0
     max_speed: 1.0          # 실차 첫 주행 1.0 이하

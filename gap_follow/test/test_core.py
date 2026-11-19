@@ -349,7 +349,9 @@ def test_steers_away_from_near_wall(g):
 def test_box_on_right_wall_steers_left(g):
     segs = corridor(1.0) + box_on_wall(1.0, 0.4, -0.5, -0.1)
     r, _, inc = make_scan(g, segs, zero_frac=0.5 if g is REAL else 0.0)
-    steer, speed, dbg = compute_drive(r, g['angle_min'], inc, GapFollowConfig(half_width=0.20))
+    # fixed 는 1 m 앞 상자를 틈에 포함(알려진 한계, 아래 test_center_fixed_*) → 여기선 relative 로 스캔 형식만 확인
+    cfg = GapFollowConfig(half_width=0.20, gap_threshold_mode='relative')
+    steer, speed, dbg = compute_drive(r, g['angle_min'], inc, cfg)
     assert dbg['ok'] and steer > 0 and speed > 0
 
 

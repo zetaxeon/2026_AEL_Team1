@@ -76,16 +76,16 @@ class GapFollowConfig:
     lambda_deg: float = 10.0             # adaptive: 벽 입사각 기준 λ
     sigma: float = 0.03                  # [m] adaptive: 거리 노이즈 σ
     bp_ref: str = 'near'                 # adaptive 기준 거리: near=min(r_i, r_i+1) | current=r_i+1 (ForzaETH/UNICORN: 현재 점)
-    half_width: float = 0.25             # [m] 모서리를 먼 쪽으로 덮는 폭 (차폭/2 0.155 + 여유). ⚠ safe 값 미확정
+    half_width: float = 0.20             # [m] 모서리를 먼 쪽으로 덮는 폭 (차폭/2 0.155 + 여유). 시뮬 b0.4 최소 여유 최대(4 cm)
     car_width: float = 0.31              # [m] ⚠ 임시값 = f1tenth_gym 기본 차폭. 측면 거리 계산에 사용
 
     # ── 6 틈 선택 ──
-    gap_threshold_mode: str = 'relative' # fixed: gap_threshold | relative: select 범위 최대 거리 × ratio (≥ min)
+    gap_threshold_mode: str = 'fixed'    # fixed: gap_threshold | relative: select 범위 최대 거리 × ratio (≥ min)
     gap_threshold: float = 1.0           # [m] fixed: 이 거리 이상인 점이 이어진 구간 = 틈. NaN·미만에서 끊김
     gap_threshold_ratio: float = 0.5     # relative: 틈 기준 = select 범위 최대 거리 × 이 값
     gap_threshold_min: float = 1.0       # [m] relative 하한 (옆 벽 0.5 m 는 늘 제외되게)
     min_gap_width: float = 0.31          # [m] 실제 폭 = 각도 폭 × 틈 안 최소 거리. 미만이면 후보 제외
-    target_mode: str = 'balanced'        # furthest | center | balanced
+    target_mode: str = 'center'          # furthest | center | balanced
     balance_lookahead: float = 1.5       # [m] balanced: 목표 방향 앞 이 거리 안의 점으로 좌우 여유 비교
 
     # ── 조향 ──

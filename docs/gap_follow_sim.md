@@ -1,7 +1,7 @@
 # Gap follow 시뮬 평가 (구간2 LiDAR)
 
-> ⚠ **실차 사용 금지** (2026-11-19) — 지금 params.yaml/gap_safe 기본값(relative + balanced)은 시뮬 b0.4 에서 0/5 (7장).
-> 실차에 올릴 설정은 결정 전.
+> ⚠ **실차 사용 전 확인 필요** (2026-11-19) — gap_safe = center + fixed + half_width 0.20 은 **시뮬 결과만** 있음 (b0.4 3바퀴 5/5, 7장).
+> 차폭·wheelbase 실측(E0), bag 재생 확인 전. 실차 첫 주행 max_speed 1.0 이하.
 
 > 작성: 2026-11-19, 브랜치 `brian/gap-follow`. 수치는 전부 시뮬(f1tenth_gym) 결과.
 > 차 크기 0.58×0.31 m, 휠베이스 0.33 m 는 **f1tenth_gym 기본값 = 임시값** (실차 실측 후 수정).
@@ -285,6 +285,10 @@ b0.5·w0.8_b0.4 0/5 (s 13.7 / 13.4, 첫 상자)
 
 최종 3바퀴 × 5 (b0.4, center+fixed): safe 5/5 100.9 s (최소 2.8 cm, 전환 20 cm) / fast 5/5 **74.8 s** (최소 4.0 cm, 전환 18 cm).
 지시서 기본값 safe/fast 는 0/5.
+
+**결정 (11/19): gap_safe·params.yaml = center + fixed + half_width 0.20.** gap_fast 도 fixed(gap_threshold 1.0)로 맞춤.
+확인 (`sim_tools/results/exp1119_safe_v2/`, b0.4 3바퀴 × 5): safe 5/5 100.9 s, 최소 4.0 cm, 전환 18 cm / fast 5/5 74.8 s, 최소 4.0 cm, 전환 18 cm.
+balanced·relative 는 남겨 두되 기본값에서 뺌 (목표점이 멀어 조향이 작게 나오는 문제, 고칠지 미정). b0.5·w0.8_b0.4 는 여전히 실패.
 
 ## 5. ROS 로 확인 (rviz)
 
