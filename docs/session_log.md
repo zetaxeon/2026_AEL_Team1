@@ -39,3 +39,10 @@
 - **설계 점검:** center 목표는 상자가 gap_threshold(1 m)보다 멀면 상자 쪽 정면을 가리킴 → `target_mode: balanced` 추가, 실험에서 비교
 - **활용한 수업 내용:** AILAB 2주차 Gap follow, 3주차 sim-to-real(노이즈·지연 도메인 랜덤화)
 - **다음 할 일:** 기준선 비교 → E2 누적 → 파라미터 비교(half_width, target_mode, bp_ref, disparity_mode) → E3 강건성 → safe/fast 3바퀴
+
+### 시뮬 작업 — 2026-11-19 오후 (실측 치수 반영)
+- 실측: wheelbase 0.33, 차폭 0.31, 최대 조향 약 24°, LiDAR 뒷축 앞 0.29 m · 바닥 위 0.13 m. 차 길이 미측정(0.58 임시, TODO)
+- 바꾼 것: pp_steer 뒷축 기준(`lidar_offset_x` 0.29), 시뮬 LiDAR 0.29, 평가 충돌 외곽 중심 이동, `pp_lookahead_max` 2.25 → **1.75**(확정)
+- 결과 (b0.4 3바퀴 ×5): safe 5/5 99.3 s, 전체 최소 2.0 cm(첫 상자 진입), 상자3 4.0 cm, 전환 22 cm. balanced 0/5.
+  지연 100 ms·노이즈 0.05·누락 30 % random 5/5, 누락 30 % burst·50 % random 0/5, 50 % grid 5/5
+- 다음: TEA bag 으로 구멍 길이 분포 확인 → 누락 대책(구멍 건너 비교 / 직전 스캔 합치기) 선택, 차 길이 실측 후 재확인

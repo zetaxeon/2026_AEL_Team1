@@ -25,7 +25,9 @@ F1TENTH 1조. 구간1 카메라 차선(`lane_follow` → `/drive_vision`), 구�
 - 프리셋: `gap_safe.yaml`(완주, = params.yaml), `gap_fast.yaml`(랩타임), `sim_baseline.yaml`(수업 원본)
 - 틈 기준 `gap_threshold_mode`: fixed 는 상자까지 거리 ≥ gap_threshold 면 상자 점이 틈에 포함 → center 가 상자 정면을 가리킴.
   relative = max(min, select 최대 거리 × ratio). 정적 테스트에선 해결되지만 시뮬 주행은 balanced 와 함께 0/5
-  (상자 앞 틈 없음·목표가 멀어 pp 조향이 작음) → safe 기본은 center + fixed + half_width 0.20 (시뮬 b0.4 3바퀴 5/5)
+  (상자 앞 틈 없음·목표가 멀어 pp 조향이 작음) → safe 기본은 center + fixed + half_width 0.20 + pp_lookahead_max 1.75 (시뮬 b0.4 3바퀴 5/5)
+- 점 누락은 패턴이 중요: 30 % burst·50 % random 0/5, 50 % grid 5/5. 실측 bag 으로 `sim_tools/scan_holes.py` 먼저
+- TODO: 차 길이 0.58 임시값 → 실측 후 시뮬 결과 다시 확인
 - 계산부 `gap_follow/gap_follow/core.py`(순수 함수, `python3 -m pytest gap_follow -q`), 노드 `gap_follow_node.py`
   (실행 중 `ros2 param set`, `debug:=true` 면 /gap/scan_pre·scan_ext·breakpoints·target)
 - pp-steer-v1 태그 = 이전 구현(토글이 수업 흐름 위에 붙던 방식), `pp_top5_3laps.csv` 재현용

@@ -17,7 +17,8 @@
     lookahead/wheelbase = params.yaml lane_follow, 속도 --follow-speed)
   - VISION 인데 카메라 구간 밖이면 차선이 없으므로 gap follow 유지 + mode_drops 기록
   - 제어 --rate Hz (실차 LiDAR 20Hz), 물리 step 0.01s
-  - 강건성 옵션: --range-noise σ[m], --dropout 비율(0으로 바꿈), --delay 제어 지연[s]
+  - 강건성 옵션: --range-noise σ[m], --dropout 비율(0으로 바꿈, --dropout-mode random|burst|grid), --delay 제어 지연[s]
+  - 상자별 최소 벽 거리 box1~3_clear: 상자 중심 ±0.6 m 진행 구간
   - 지표: 전체 최소 벽 거리(min_clearance) + 전환 구간(전환 후 --transition-len m) 최소 벽 거리(trans_min_clearance).
     벽 거리는 맵 해상도(0.02 m) 단위로 계산됨
   - 종료: --laps 바퀴 / 충돌 / 트랙 이탈(통로 가장자리 + 0.25 m, 카메라 구간) / 역주행 / 3초 정지 / --timeout.
@@ -50,7 +51,7 @@ from mode_manager.switch_logic import LIDAR, VISION, SectionSwitcher, sector_min
 
 MAPS = os.path.join(REPO, 'team1_bringup', 'maps')
 PARAMS = os.path.join(REPO, 'team1_bringup', 'config', 'params.yaml')
-CAR_L, CAR_W = 0.58, 0.31             # 폭 0.31 실측(11/19), 길이 0.58 은 ⚠ 임시값 (f1tenth_gym 기본)
+CAR_L, CAR_W = 0.58, 0.31             # 폭 0.31 실측(11/19). TODO: 길이 0.58 은 ⚠ 임시값(f1tenth_gym 기본) → 실측 후 결과 다시 확인
 FOOT_X = 0.33 / 2                     # [m] 외곽 중심 = 뒷축(차 위치)에서 앞으로 wheelbase/2 (차체 중앙 근사)
 SCAN_FOV, SCAN_N = 4.7, 1080          # f1tenth_gym 기본 LiDAR
 LIDAR_DIST = 0.29                     # [m] 뒷축→LiDAR (실측 11/19. f1tenth_gym 기본 0.275, lidar_dist = LiDAR-뒷축 거리)
@@ -171,6 +172,32 @@ def wall_sides(scan, ang_min, ang_inc, mm):
 
 
 OFF_TRACK_MARGIN = 0.25   # [m] 차 중심이 통로 가장자리에서 이만큼 벗어나면 트랙 이탈
+BOX_WINDOW = 0.6   # [m] 상자별 최소 벽 거리: 차체 중앙(뒷축 + FOOT_X)이 상자 중심 ± 이 값 (상자 반 0.2 + 차 반 0.29 + 0.1)
+
+
+def dropout_mask(rng, n, frac, mode='random', burst=5.0):
+    """누락 점(→ 0) 마스크. 실측 TEA 패턴(구멍 길이 분포)은 bag 확보 후 sim_tools/scan_holes.py 로 확인해서 고를 것.
+    random: 점마다 독립 frac / burst: 길이 ~ 기하분포(평균 burst) 인 구멍을 비율 frac 이 되도록 /
+    grid: 주기 round(1/frac) 마다 같은 인덱스(매 스캔 같은 각도가 빠짐)."""
+    if mode == 'random':
+        return rng.random(n) < frac
+    mask = np.zeros(n, bool)
+    if mode == 'grid':
+        if frac >= 1.0:
+            mask[:] = True
+            return mask
+        period = 1.0 / frac
+        mask[np.round(np.arange(0, n, period)).astype(int).clip(0, n - 1)] = True
+        return mask
+    # burst: 길이 ~ 기하분포(평균 burst) 구멍을 무작위 위치에 비율 frac 에 닿을 때까지 추가
+    target = int(round(frac * n))
+    p = 1.0 / max(burst, 1.0)
+    while mask.sum() < target:
+        s0 = int(rng.integers(0, n))
+        mask[s0:s0 + int(rng.geometric(p))] = True
+    return mask
+
+
 COMPLETION_POINTS = {3: 20, 2: 15, 1: 10, 0: 5}     # 공지: 3바퀴 20, 2바퀴 15, 1바퀴 10, 0바퀴 5
 
 
@@ -221,6 +248,9 @@ def run_once(env, m, cfg, run, a):
     trans_until = -np.inf               # 전환 구간 = 전환 시점부터 --transition-len [m] 진행할 때까지
     trans_clear = np.inf
     n_drop, drop_s = 0, ''
+    min_clear_s = np.nan
+    box_s = [b.s for b in tr.boxes]
+    box_clear = [np.inf] * len(box_s)     # 상자별 (상자 중심 ±BOX_WINDOW 진행 구간) 최소 벽 거리
     use_gap = False
     lidar_time = 0.0
     first_lidar_prog = None
@@ -243,7 +273,7 @@ def run_once(env, m, cfg, run, a):
             if a.range_noise > 0:
                 scan += rng.normal(0.0, a.range_noise, scan.size)
             if a.dropout > 0:
-                scan[rng.random(scan.size) < a.dropout] = 0.0
+                scan[dropout_mask(rng, scan.size, a.dropout, a.dropout_mode, a.dropout_burst)] = 0.0
             prev_mode = sw.mode
             mode = sw.update(*wall_sides(scan, ang_min, ang_inc, mm))
             if prev_mode == VISION and mode == LIDAR:
@@ -278,7 +308,11 @@ def run_once(env, m, cfg, run, a):
         if use_gap:
             lidar_time += dt
         clr = footprint_clearance(m, x, y, yaw)
-        min_clear = min(min_clear, clr)
+        if clr < min_clear:
+            min_clear, min_clear_s = clr, s_now
+        for j, bs in enumerate(box_s):
+            if abs((s_now + FOOT_X - bs + P / 2) % P - P / 2) <= BOX_WINDOW:   # 차체 중앙 기준
+                box_clear[j] = min(box_clear[j], clr)
         if progress <= trans_until:
             trans_clear = min(trans_clear, clr)
         if a.trace and k % 5 == 0:
@@ -344,7 +378,9 @@ def run_once(env, m, cfg, run, a):
         col_s=round(col_s, 2) if result in ('collision', 'off_track') else '',
         col_in_lidar=int(use_gap) if result in ('collision', 'off_track') else '',
         min_clearance=round(min_clear, 3),
+        min_clear_s=round(min_clear_s, 2) if np.isfinite(min_clear_s) else '',   # 최소 벽 거리가 나온 진행 위치 s
         trans_min_clearance=round(trans_clear, 3) if np.isfinite(trans_clear) else '',
+        **{f'box{j + 1}_clear': (round(c, 3) if np.isfinite(c) else '') for j, c in enumerate(box_clear)},
         steer_rate_mean=round(float(np.rad2deg(dsteer.mean()) * a.rate), 2),   # [deg/s] gap follow 중
         steer_step_max=round(float(np.rad2deg(dsteer.max())), 2),              # [deg/주기]
         cb_ms_mean=round(float(np.mean(cb_ms)), 3) if cb_ms else '',
@@ -368,6 +404,10 @@ def main():
     ap.add_argument('--rate', type=float, default=20.0, help='[Hz] 제어 주기 (실차 LiDAR 20Hz)')
     ap.add_argument('--range-noise', type=float, default=0.0, help='[m] 거리 노이즈 표준편차')
     ap.add_argument('--dropout', type=float, default=0.0, help='점 누락 비율 (0으로 바꿈)')
+    ap.add_argument('--dropout-mode', default='random', choices=['random', 'burst', 'grid'],
+                    help='누락 패턴: random 점마다 독립 / burst 연속 구간 묶음(평균 길이 --dropout-burst) / '
+                         'grid 일정 간격(매 스캔 같은 인덱스)')
+    ap.add_argument('--dropout-burst', type=float, default=5.0, help='burst 모드 평균 구멍 길이 [점]')
     ap.add_argument('--delay', type=float, default=0.0, help='[s] 제어 지연')
     ap.add_argument('--overrides', default=None)
     ap.add_argument('--set', nargs='*', default=[], metavar='KEY=VAL')
@@ -402,7 +442,7 @@ def main():
                      gap_minus_car=m['track'].gap_minus_car if m['track'] else '',
                      overrides=os.path.basename(a.overrides) if a.overrides else '',
                      set=' '.join(a.set), range_noise=a.range_noise,
-                     dropout=a.dropout, delay=a.delay, **r)
+                     dropout=a.dropout, dropout_mode=a.dropout_mode if a.dropout else '', delay=a.delay, **r)
             rows.append(r)
             print(f"{name} #{run}: {r['result']:9s} lap={r['lap1_time']!s:>7} "
                   f"clear={r['min_clearance']:.3f} steer_rate={r['steer_rate_mean']:.1f}deg/s "

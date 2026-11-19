@@ -86,7 +86,7 @@ gap_follow:
     wheelbase: 0.33                # [m] use_pp_steer. 실측 (11/19)
     lidar_offset_x: 0.29           # [m] LiDAR: 뒷축에서 앞으로 0.29, 바닥에서 0.13 (실측 11/19). pp_steer 를 뒷축 기준으로 계산
     pp_lookahead_min: 0.5          # [m] 목표점 거리 제한
-    pp_lookahead_max: 2.25         # pp-steer-v1 3바퀴 결과: 전환 구간 최소 여유 21 cm
+    pp_lookahead_max: 1.75         # 실측 LiDAR 위치(뒷축 기준 pp) 반영 후 b0.4 3바퀴 5/5, 전환 22 cm (11/19 확정)
     max_steer_rate_deg: 360.0      # [deg/s]
 
     # ── 속도 ──
