@@ -11,7 +11,9 @@ gap_follow:
     disparity_mode: "adaptive"
     bp_ref: "near"
     half_width: 0.20
-    gap_threshold: 1.2
+    gap_threshold_mode: "relative"
+    gap_threshold_ratio: 0.5
+    gap_threshold_min: 1.2
     min_gap_width: 0.31
     target_mode: "center"
     pp_lookahead_max: 2.25  # 2.5 는 b0.4 mode_drops·전환 여유 2 cm 라 제외 (pp-steer-v1)

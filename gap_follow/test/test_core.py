@@ -204,12 +204,13 @@ def test_side_margins_left_right():
 
 # ── 설계 점검: 상자 + 맞은편 벽에서 목표점 양쪽 여유 (b0.4) ──
 
-def _target_margins(target_mode, half_width, g=SIM, box_x=1.0):
+def _target_margins(target_mode, half_width, g=SIM, box_x=1.0, thr_mode='relative'):
     """통로 1.0 m, 오른쪽 벽에 붙은 상자(0.4 막음, 남은 틈 0.6 m). 목표 방향 직선이
     상자 옆을 지날 때 (차 옆면 기준) 상자 쪽 / 벽 쪽 여유."""
     segs = corridor(1.0) + box_on_wall(box_x, 0.4, -0.5, -0.1)
     r, ang, inc = make_scan(g, segs, tea_blind=False)
-    cfg = GapFollowConfig(target_mode=target_mode, half_width=half_width, use_pp_steer=False)
+    cfg = GapFollowConfig(target_mode=target_mode, half_width=half_width, use_pp_steer=False,
+                          gap_threshold_mode=thr_mode)
     _, _, dbg = compute_drive(r, g['angle_min'], inc, cfg)
     a = dbg['alpha']
     y = np.tan(a) * np.array([box_x, box_x + 0.4])        # 상자 구간에서 목표선의 횡위치
@@ -218,21 +219,43 @@ def _target_margins(target_mode, half_width, g=SIM, box_x=1.0):
     return box_side, wall_side, dbg
 
 
-@pytest.mark.parametrize('hw', [0.15, 0.20, 0.25])
+@pytest.mark.parametrize('thr_mode,hw', [('fixed', 0.15), ('fixed', 0.20), ('fixed', 0.25),
+                                         ('relative', 0.15), ('relative', 0.20)])
 @pytest.mark.parametrize('box_x', [1.0, 1.3])
-def test_balanced_target_equalizes_box_and_wall_margins(hw, box_x):
+def test_balanced_target_equalizes_box_and_wall_margins(hw, box_x, thr_mode):
     """상자가 balance_lookahead(1.5 m) 안: balanced 는 상자·벽 여유가 거의 같고 둘 다 8 cm 이상
     (틈 0.6 − 차폭 0.31 → 한쪽 최대 0.145)."""
-    bb, bw, _ = _target_margins('balanced', hw, box_x=box_x)
+    bb, bw, dbg = _target_margins('balanced', hw, box_x=box_x, thr_mode=thr_mode)
+    assert not dbg['fallback']
     assert abs(bb - bw) < 0.05 and min(bb, bw) > 0.08
 
 
-@pytest.mark.parametrize('box_x', [1.0, 1.3])
-def test_center_aims_into_box_beyond_gap_threshold_known_limitation(box_x):
-    """설계 한계 기록: 상자까지 거리 ≥ gap_threshold(1.0) 이면 상자 점도 틈에 포함 →
-    틈이 좌우 대칭이 되어 center 는 정면(상자 쪽, 여유 < 0)을 가리킨다. 고치면 이 테스트를 바꿀 것."""
-    cb, _, dbg = _target_margins('center', 0.25, box_x=box_x)
+@pytest.mark.parametrize('box_x', [1.0, 1.3, 1.8])
+def test_center_fixed_threshold_aims_into_box_relative_does_not(box_x):
+    """fixed(1.0 m): 상자까지 거리 ≥ gap_threshold 면 상자 점도 틈에 포함 → 틈이 좌우 대칭 →
+    center 가 정면(상자, 여유 < 0). relative(직선에서 5 m × 0.5 = 2.5 m): 상자가 틈에서 빠져 상자 옆으로."""
+    cb, _, dbg = _target_margins('center', 0.20, box_x=box_x, thr_mode='fixed')
     assert cb < 0 and abs(dbg['alpha']) < np.deg2rad(1)
+    cb, cw, dbg = _target_margins('center', 0.20, box_x=box_x, thr_mode='relative')
+    assert dbg['gap_threshold'] == pytest.approx(2.5) and not dbg['fallback']
+    assert cb > 0.05 and cw > 0.05
+
+
+@pytest.mark.parametrize('box_x', [0.7, 1.0, 1.3, 1.8])
+def test_relative_with_half_width_025_falls_back_near_box(box_x):
+    """알려진 상호작용: relative(2.5 m) + half_width 0.25 → 상자 옆 틈의 실제 폭(각도 × 2.5 m 이상 거리)이
+    min_gap_width 0.31 미만 → 틈 후보 없음 → 가장 먼 방향 min_speed. 여유는 양쪽 모두 양수."""
+    cb, cw, dbg = _target_margins('balanced', 0.25, box_x=box_x, thr_mode='relative')
+    assert dbg['fallback'] and cb > 0 and cw > 0
+
+
+def test_relative_threshold_floor_and_fixed():
+    from gap_follow.core import gap_threshold_value
+    c = GapFollowConfig(gap_threshold_mode='relative', gap_threshold_ratio=0.5, gap_threshold_min=1.0)
+    assert gap_threshold_value([0.5, 5.0, np.nan], c) == 2.5
+    assert gap_threshold_value([0.5, 1.6], c) == 1.0          # 커브: 하한
+    assert gap_threshold_value([np.nan], c) == 1.0
+    assert gap_threshold_value([5.0], GapFollowConfig(gap_threshold_mode='fixed', gap_threshold=1.2)) == 1.2
 
 
 # ── 속도 / 조향 ──
@@ -326,7 +349,7 @@ def test_steers_away_from_near_wall(g):
 def test_box_on_right_wall_steers_left(g):
     segs = corridor(1.0) + box_on_wall(1.0, 0.4, -0.5, -0.1)
     r, _, inc = make_scan(g, segs, zero_frac=0.5 if g is REAL else 0.0)
-    steer, speed, dbg = compute_drive(r, g['angle_min'], inc, GapFollowConfig(target_mode='balanced'))
+    steer, speed, dbg = compute_drive(r, g['angle_min'], inc, GapFollowConfig(half_width=0.20))
     assert dbg['ok'] and steer > 0 and speed > 0
 
 

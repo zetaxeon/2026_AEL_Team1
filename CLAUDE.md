@@ -18,12 +18,13 @@ F1TENTH 1조. 구간1 카메라 차선(`lane_follow` → `/drive_vision`), 구�
 - `algorithm: baseline` = 수업 원본(버블 → 최대 gap → 가장 먼 점, 조향 = 목표 각도). 토글 무시
 - `algorithm: improved` = 1 값 정리(0·<0.15 → NaN, inf → max_range) → 2 짧은 NaN(≤5) 선형 보간 → 3 NaN 무시 중간값
   → 4 ROI safety ±120° / select ±90° → 5 적응형 끊김점(λ10°, σ0.03, bp_ref near|current) + disparity 확장(half_width, np.fmin)
-  → 6 틈 = 거리 ≥ gap_threshold 연속, 실제 폭 ≥ min_gap_width, 목표 furthest|center|balanced, pp_steer
+  → 6 틈 = 거리 ≥ gap_threshold 연속, 실제 폭 ≥ min_gap_width, 목표 furthest|center|balanced(safe 임시 기본), 틈 기준 fixed|relative, pp_steer
   → 7 조향 변화량 제한 + 속도(조향·정면·측면 거리). 틈 후보 없으면 가장 먼 방향 min_speed, 정면 < stop_dist 만 정지
 - 토글(기존 이름): use_preprocess(1~4), use_disparity(5, disparity_mode fixed|adaptive), use_pp_steer(6),
   use_steer_rate_limit(7), use_speed_control(7)
 - 프리셋: `gap_safe.yaml`(완주, = params.yaml), `gap_fast.yaml`(랩타임), `sim_baseline.yaml`(수업 원본)
-- 알려진 한계: 상자까지 거리 ≥ gap_threshold 면 상자 점이 틈에 포함 → center 가 정면(상자)을 가리킴. balanced 로 비교 중
+- 틈 기준 `gap_threshold_mode`: fixed 는 상자까지 거리 ≥ gap_threshold 면 상자 점이 틈에 포함 → center 가 상자 정면을 가리킴.
+  relative(기본) = max(min, select 최대 거리 × ratio)로 해결. 단 relative + half_width 0.25 는 상자 앞에서 틈 후보 없음(저속)이 됨
 - 계산부 `gap_follow/gap_follow/core.py`(순수 함수, `python3 -m pytest gap_follow -q`), 노드 `gap_follow_node.py`
   (실행 중 `ros2 param set`, `debug:=true` 면 /gap/scan_pre·scan_ext·breakpoints·target)
 - pp-steer-v1 태그 = 이전 구현(토글이 수업 흐름 위에 붙던 방식), `pp_top5_3laps.csv` 재현용

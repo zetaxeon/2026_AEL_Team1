@@ -9,7 +9,8 @@ algorithm
     3 중간값 필터    nan_median_filter   NaN 무시
     4 ROI          roi_slices          safety ±safety_fov_deg (5·7단계), select ±select_fov_deg (6단계)
     5 끊김점+확장    find_breakpoints + extend_corners   (use_disparity, disparity_mode fixed|adaptive)
-    6 틈 선택       find_gaps + select_gap + choose_target  gap_threshold·실제 폭(m)·target_mode
+    6 틈 선택       gap_threshold_value + find_gaps + select_gap + choose_target
+                    틈 기준 fixed|relative·실제 폭(m)·target_mode
     7 속도          speed_improved      (use_speed_control) 조향각·정면 거리·측면 거리
       조향 변화량 제한(use_steer_rate_limit)은 이전 조향과 dt 가 필요해서 노드/평가 스크립트에서.
 
@@ -40,6 +41,7 @@ ALGORITHMS = ('baseline', 'improved')
 DISPARITY_MODES = ('fixed', 'adaptive')
 BP_REFS = ('near', 'current')
 TARGET_MODES = ('furthest', 'center', 'balanced')
+GAP_THRESHOLD_MODES = ('fixed', 'relative')
 
 
 @dataclass
@@ -78,9 +80,12 @@ class GapFollowConfig:
     car_width: float = 0.31              # [m] ⚠ 임시값 = f1tenth_gym 기본 차폭. 측면 거리 계산에 사용
 
     # ── 6 틈 선택 ──
-    gap_threshold: float = 1.0           # [m] 이 거리 이상인 점이 이어진 구간 = 틈. NaN·미만에서 끊김
+    gap_threshold_mode: str = 'relative' # fixed: gap_threshold | relative: select 범위 최대 거리 × ratio (≥ min)
+    gap_threshold: float = 1.0           # [m] fixed: 이 거리 이상인 점이 이어진 구간 = 틈. NaN·미만에서 끊김
+    gap_threshold_ratio: float = 0.5     # relative: 틈 기준 = select 범위 최대 거리 × 이 값
+    gap_threshold_min: float = 1.0       # [m] relative 하한 (옆 벽 0.5 m 는 늘 제외되게)
     min_gap_width: float = 0.31          # [m] 실제 폭 = 각도 폭 × 틈 안 최소 거리. 미만이면 후보 제외
-    target_mode: str = 'center'          # furthest | center | balanced
+    target_mode: str = 'balanced'        # furthest | center | balanced
     balance_lookahead: float = 1.5       # [m] balanced: 목표 방향 앞 이 거리 안의 점으로 좌우 여유 비교
 
     # ── 조향 ──
@@ -114,7 +119,8 @@ class GapFollowConfig:
     def validate(self):
         """문자열 선택값 확인. 잘못되면 ValueError."""
         for name, allowed in (('algorithm', ALGORITHMS), ('disparity_mode', DISPARITY_MODES),
-                              ('bp_ref', BP_REFS), ('target_mode', TARGET_MODES)):
+                              ('bp_ref', BP_REFS), ('target_mode', TARGET_MODES),
+                              ('gap_threshold_mode', GAP_THRESHOLD_MODES)):
             if getattr(self, name) not in allowed:
                 raise ValueError(f'{name}={getattr(self, name)!r} (가능: {"|".join(allowed)})')
         if self.max_fill_gap < 0 or self.median_window < 1:
@@ -404,6 +410,18 @@ def extend_corners(r, corners, angle_increment, half_width):
 
 # ───────────────────────── improved 6: 틈 선택 ─────────────────────────
 
+def gap_threshold_value(sel, cfg):
+    """6단계 틈 기준 거리. fixed = gap_threshold.
+    relative = max(gap_threshold_min, select 범위 유한값 최대 × gap_threshold_ratio):
+    멀리까지 트인 직선에서는 기준이 커져 1 m 너머 상자도 틈에서 빠지고, 커브(보이는 거리 ~2 m)에서는 하한으로 내려감."""
+    if cfg.gap_threshold_mode == 'fixed':
+        return float(cfg.gap_threshold)
+    fin = np.asarray(sel, float)
+    fin = fin[np.isfinite(fin)]
+    far = float(fin.max()) if fin.size else 0.0
+    return max(float(cfg.gap_threshold_min), far * float(cfg.gap_threshold_ratio))
+
+
 def find_gaps(sel, angle_increment, gap_threshold):
     """틈 = 거리 ≥ gap_threshold 인 점이 연속된 구간. NaN·미만에서 끊김.
     (starts, ends, widths) — 실제 폭[m] = 각도 폭 × 틈 안 최소 거리."""
@@ -503,7 +521,9 @@ def compute_drive_improved(ranges, angle_min, angle_increment, cfg, range_max=np
     # [6] 틈 선택 (select 범위)
     sel = ext[c0:c1]
     sel_ang = ang[c0:c1]
-    starts, ends, widths = find_gaps(sel, inc, cfg.gap_threshold)
+    thr = gap_threshold_value(pre[c0:c1], cfg)        # 최대 거리는 확장 전 값으로 (확장이 먼 점을 덮어 기준이 흔들리지 않게)
+    dbg['gap_threshold'] = thr
+    starts, ends, widths = find_gaps(sel, inc, thr)
     gap = select_gap(starts, ends, widths, cfg.min_gap_width)
     fh = np.deg2rad(cfg.front_half_angle_deg)
     fmask = np.abs(ang) <= fh

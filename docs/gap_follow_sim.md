@@ -186,7 +186,8 @@ cd - && git worktree remove /tmp/pp-steer-v1
 - **E2 개선 효과** (b0.4, 5회): ① improved + 토글 전부 off (틈 폭 기준·center 목표 효과만) → ② +`use_preprocess`
   → ③ +`use_disparity` → ④ +`use_pp_steer` → ⑤ +`use_steer_rate_limit` → ⑥ +`use_speed_control` (누적)
 - **파라미터 비교** (b0.4, 5회, improved 기본값에서 하나만 바꿈): `disparity_mode` fixed/adaptive,
-  `half_width` 0.15/0.20/0.25, `target_mode` furthest/center/**balanced**, `bp_ref` near/current
+  `half_width` 0.15/0.20/0.25, `target_mode` furthest/center/**balanced**, `bp_ref` near/current,
+  **`gap_threshold_mode` fixed/relative**
 - **E3 강건성 (도메인 랜덤화)** (gap_safe, b0.4, 5회, 하나만 바꿈): 거리 노이즈 σ 0 / 0.02 / 0.05 m (`--range-noise`),
   점 누락 0 / 30 / 50 % (`--dropout`, 누락 점은 0. 실측 유효 점이 절반 정도), 조향 명령 지연 0 / 50 / 100 ms (`--delay`).
   pp_steer 는 improved 기본값에서 ON
@@ -204,7 +205,7 @@ cd - && git worktree remove /tmp/pp-steer-v1
 | 3 중간값 | `nan_median_filter` | `use_preprocess` | 창 5, NaN 무시. 원래 NaN 은 유지 |
 | 4 ROI | `roi_slices` | `use_preprocess` | safety ±120°(5·7단계), select ±90°(6단계). 끄면 select 하나 |
 | 5 끊김점+확장 | `find_breakpoints`, `extend_corners` | `use_disparity` | adaptive: d > r_ref·sinΔφ/sin(λ−Δφ)+3σ (λ 10°, σ 0.03, `bp_ref` near=min(r_i,r_i+1) / current=r_i+1). fixed: \|Δr\| > 0.30. 가까운 쪽 거리로 먼 쪽 ceil(atan(`half_width`/r)/Δφ) 점을 np.fmin 으로 덮음 |
-| 6 틈 선택 | `find_gaps`, `select_gap`, `choose_target` | `use_pp_steer`(조향) | 틈 = 거리 ≥ `gap_threshold`(1.0 m) 연속 구간, NaN·미만에서 끊김. 실제 폭 = 각도 폭 × 최소 거리 ≥ `min_gap_width`(0.31) 중 최대. 목표 `target_mode` furthest / center / balanced. 후보 없으면 가장 먼 방향 `min_speed`, 정면 < `stop_dist`(0.35) 일 때만 정지 |
+| 6 틈 선택 | `find_gaps`, `select_gap`, `choose_target` | `use_pp_steer`(조향) | 틈 = 거리 ≥ 기준 연속 구간, NaN·미만에서 끊김. 기준 `gap_threshold_mode`: fixed = `gap_threshold`(1.0 m) / **relative(기본)** = max(`gap_threshold_min` 1.0, select 범위 최대 거리(확장 전) × `gap_threshold_ratio` 0.5). 실제 폭 = 각도 폭 × 최소 거리 ≥ `min_gap_width`(0.31) 중 최대. 목표 `target_mode` furthest / center / balanced. 후보 없으면 가장 먼 방향 `min_speed`, 정면 < `stop_dist`(0.35) 일 때만 정지 |
 | 7 평활화·속도 | 노드 `limit_steer_rate`, `speed_control` | `use_steer_rate_limit`, `use_speed_control` | 조향각·정면 거리·**측면 거리**(\|θ\| ≥ 45° 점의 LiDAR 거리 − 차폭/2 < `side_slow_dist`)로 감속 |
 
 참고(아이디어만, 코드 복사 없음): ForzaETH race_stack `perception/detect.py`, HMCL-UNIST UNICORN
@@ -221,8 +222,21 @@ cd - && git worktree remove /tmp/pp-steer-v1
 | 1.3 m | 0.15~0.25 | 0.033~0.067 / 0.23~0.19 | **−0.059/0.348** | 0.130/0.103 |
 
 - center 는 half_width 가 클수록 벽 쪽으로 쏠림 (0.4 m 에서 hw 0.25 → 벽 쪽 4.8 cm)
-- **center 의 한계**: 상자까지 거리 ≥ `gap_threshold` 이면 상자 점도 틈에 들어가 틈이 좌우 대칭 → 정면(상자)을 가리킴 (여유 < 0).
-  상자가 1 m 안에 들어와야 틈에서 빠진다
+- **center 의 한계 (fixed 기준)**: 상자까지 거리 ≥ `gap_threshold` 이면 상자 점도 틈에 들어가 틈이 좌우 대칭 → 정면(상자)을 가리킴 (여유 < 0).
+  상자가 1 m 안에 들어와야 틈에서 빠진다 → **`gap_threshold_mode: relative` 추가 (기본)**. 위 표는 fixed 기준
+
+relative(ratio 0.5, 직선에서 기준 2.5 m) 점검 — 각 칸 center / balanced 의 (상자 쪽/벽 쪽) 여유, **F = 틈 후보 없음(가장 먼 방향 min_speed)**:
+
+| half_width | 0.4 m | 0.7 m | 1.0 m | 1.3 m | 1.8 m |
+|---|---|---|---|---|---|
+| 0.15 | −0.00/0.24 · 0.03/0.18 | 0.03/0.21 · 0.07/0.14 | 0.07/0.18 · 0.11/0.11 | 0.10/0.15 · 0.13/0.10 | 0.15/0.09 · 0.00/0.27 |
+| 0.20 | F 0.00/0.24 | F 0.01/0.24 | 0.08/0.15 · 0.11/0.11 | 0.11/0.13 · 0.13/0.10 | 0.18/0.06 · 0.05/0.22 |
+| 0.25 | F 0.02/0.19 | F 0.04/0.19 | F 0.06/0.19 | F 0.07/0.19 | F 0.11/0.14 |
+
+- relative 로 1.0~1.8 m 에서 center 가 상자를 피함 (fixed 는 −0.06)
+- **relative + half_width 0.25 는 상자 앞에서 계속 F**: 상자 옆 틈을 2.5 m 이상 거리에서 재면 각도 폭 × 거리가 0.26 m < `min_gap_width` 0.31.
+  F 동작(가장 먼 방향, 저속)이라 여유는 양수지만 느려짐. half_width 0.25 는 임시값 — 실험 4 에서 같이 봄
+- balanced 는 상자가 `balance_lookahead`(1.5 m) 밖(1.8 m)이면 아직 상자를 안 봐서 상자 쪽 0.00~0.05
 - balanced 는 상자가 `balance_lookahead`(1.5 m) 안에 있으면 좌우 여유를 맞춤. 대신 아주 가까울 때(0.4 m)는 앞쪽 벽까지 같이 보느라 상자 쪽 3.3 cm
 - 계산 시간 (데스크탑, 1515점): center 1.1 ms, balanced 2.6 ms
 
