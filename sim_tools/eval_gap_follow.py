@@ -2,8 +2,8 @@
 """Gap follow 자동 평가 — ROS 없이 f1tenth_gym 을 직접 step 하며 gap_follow.core.compute_drive 호출.
 
   python3 sim_tools/eval_gap_follow.py -n 10 --tag baseline --overrides team1_bringup/config/sim_baseline.yaml
-  python3 sim_tools/eval_gap_follow.py -n 10 --tag all_on --overrides team1_bringup/config/sim_all_on.yaml \
-      --set disparity_margin=0.05
+  python3 sim_tools/eval_gap_follow.py -n 5 --laps 1 --tag safe --overrides team1_bringup/config/gap_safe.yaml \
+      --set target_mode=balanced
   (시스템 파이썬, venv 끄고. f110_gym 이 ~/.local 에 있으므로 python3 -I 쓰면 안 됨)
 
 파라미터: team1_bringup/config/params.yaml 의 gap_follow 섹션 → --overrides yaml → --set key=value 순으로 덮어씀.
@@ -81,7 +81,7 @@ def load_config(overrides=None, sets=()):
         if k not in {f for f in GapFollowConfig.__dataclass_fields__}:
             raise SystemExit(f'알 수 없는 파라미터: {k}')
         d[k] = parse_value(v)
-    return GapFollowConfig.from_dict(d)
+    return GapFollowConfig.from_dict(d).validate()
 
 
 def load_mode_manager_params():
@@ -252,7 +252,7 @@ def run_once(env, m, cfg, run, a):
             if use_gap:
                 t0 = time.perf_counter()
                 st, sp, _ = compute_drive(scan, ang_min, ang_inc, cfg, range_min=0.0, range_max=30.0)
-                if cfg.use_steer_rate_limit:
+                if cfg.steer_rate_limit_active:     # baseline 은 항상 끔
                     st = limit_steer_rate(prev_steer, st, np.deg2rad(cfg.max_steer_rate_deg),
                                           ctrl_every * dt)
                 cb_ms.append((time.perf_counter() - t0) * 1e3)

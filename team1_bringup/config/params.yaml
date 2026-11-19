@@ -27,47 +27,62 @@ lane_follow:
     v_min: 0.8
     debug_image: true
 
-# 구간2 LiDAR Follow the Gap (gap_follow/gap_follow/core.py)
-# 스위치 4개를 전부 false 로 두면 수업(ailab reactive_node) 방식 기준선.
+# 구간2 LiDAR Follow the Gap (gap_follow/gap_follow/core.py) — gap_safe 기준 (대회 1차 시도)
+#   algorithm: baseline = 수업 원본(토글 무시), improved = 1~7단계
+#   프리셋: gap_safe.yaml(완주용) / gap_fast.yaml(랩타임용), 시뮬 기준선 sim_baseline.yaml
 # 실수 파라미터는 반드시 소수점 표기 (1 이 아니라 1.0) — ROS 파라미터 타입 검사.
+# 실행 중 변경: ros2 param set /gap_follow target_mode balanced  (또는 rqt_reconfigure)
 gap_follow:
   ros__parameters:
     scan_topic: "/scan"
     drive_topic: "/drive"          # team1_launch.py 가 /drive_lidar 로 리매핑
     timing_log_period: 2.0         # [s] 콜백 처리시간 로그 주기
+    debug: false                   # /gap/scan_pre, scan_ext, breakpoints, target 발행
 
-    # ── 기능 스위치 ──
-    use_preprocess: false          # 0/inf/nan 무효, 15cm 안 제거, ±120°·5m ROI, 중간값 필터
-    use_disparity: false           # 차폭+여유 disparity extender
-    use_speed_control: false       # 조향·앞쪽 거리 연속 감속 (false면 수업 계단식)
-    use_steer_rate_limit: false    # 조향 변화량 제한
-    use_pp_steer: false            # 목표점 → pure pursuit 조향 (전환 구간 대책 1차). false = 수업(조향 = 목표 각도)
+    algorithm: "improved"          # baseline | improved
 
-    # ── 기준선(수업) 전처리 ──
+    # ── 토글 (improved 전용) ──
+    use_preprocess: true           # 1~4: 0·15cm 미만→NaN, inf→max_range, 짧은 구멍 보간, NaN 무시 중간값, ROI 2개
+    use_disparity: true            # 5: 끊김점 + disparity extender
+    use_pp_steer: true             # 6: 목표점 → pure pursuit 조향. false = 조향 = 목표 각도
+    use_steer_rate_limit: true     # 7: 조향 변화량 제한
+    use_speed_control: true        # 7: 조향·정면·측면 거리 연속 감속. false = 수업 계단식
+
+    # ── baseline (수업 원본) ──
     baseline_fov_deg: 180.0
     baseline_max_range: 10.0
     smoothing_window: 5
-
-    # ── use_preprocess ──
-    roi_half_angle_deg: 120.0
-    roi_max_range: 5.0
-    min_valid_range: 0.15          # YDLiDAR TEA 근처 10~15cm 가짜 점
-    median_window: 5
-
-    # ── 버블 / gap ──
     bubble_radius: 0.45
     gap_min_range: 0.0
 
-    # ── use_disparity ──
+    # ── 1~4 전처리 ──
+    min_valid_range: 0.15          # YDLiDAR TEA range_min. 이보다 가까우면 NaN
+    max_range: 5.0                 # 이 이상·inf → max_range (빈 공간)
+    max_fill_gap: 5                # 연속 NaN 이 이 개수 이하만 선형 보간
+    median_window: 5
+    select_fov_deg: 90.0           # 6단계 틈 선택 ±
+    safety_fov_deg: 120.0          # 5단계 확장·7단계 측면 거리 ± (센서 시야로 잘림)
+
+    # ── 5 끊김점 + disparity extender ──
+    disparity_mode: "adaptive"     # fixed | adaptive
+    disparity_threshold: 0.30      # fixed 기준 [m]
+    lambda_deg: 10.0               # adaptive (ForzaETH·UNICORN 값)
+    sigma: 0.03
+    bp_ref: "near"                 # near = min(r_i, r_i+1) | current = r_i+1 (ForzaETH·UNICORN)
+    half_width: 0.25               # [m] ⚠ 미확정: 실험 4 결과 보고 결정 (차폭/2 0.155 + 여유)
     car_width: 0.31                # [m] ⚠ 임시값 = f1tenth_gym 기본 차폭. 실차 실측 후 수정
-    disparity_margin: 0.10
-    disparity_threshold: 0.30
+
+    # ── 6 틈 선택 ──
+    gap_threshold: 1.0             # [m] 이 이상인 점이 이어진 구간 = 틈
+    min_gap_width: 0.31            # [m] 실제 폭(각도 폭 × 최소 거리) 미만이면 제외
+    target_mode: "center"          # furthest | center | balanced
+    balance_lookahead: 1.5         # [m] balanced 좌우 여유 비교 거리
 
     # ── 조향 ──
     max_steering_angle_deg: 24.0
     wheelbase: 0.33                # [m] use_pp_steer. 시뮬 기본값 (TODO: E0에서 실차 실측)
-    pp_lookahead_min: 0.5          # [m] use_pp_steer: 목표점 거리 제한
-    pp_lookahead_max: 2.0
+    pp_lookahead_min: 0.5          # [m] 목표점 거리 제한
+    pp_lookahead_max: 2.25         # pp-steer-v1 3바퀴 결과: 전환 구간 최소 여유 21 cm
     max_steer_rate_deg: 360.0      # [deg/s]
 
     # ── 속도 ──
@@ -79,6 +94,9 @@ gap_follow:
     corner_steer_deg: 10.0
     front_half_angle_deg: 5.0
     front_slowdown_distance: 2.5
-    front_stop_distance: 0.7
-    min_speed: 0.5                 # use_speed_control 하한
+    front_stop_distance: 0.7       # 정면 이보다 가까우면 min_speed
+    stop_dist: 0.35                # 틈 후보 없을 때 정면 < 이 값이면 정지 (아니면 min_speed 로 가장 먼 방향)
+    min_speed: 0.5
     speed_steer_gain: 1.0
+    side_slow_dist: 0.25           # [m] 차 옆면 거리(LiDAR 거리 − 차폭/2) < 이 값이면 감속
+    side_min_angle_deg: 45.0       # 측면 거리 보는 각도 |θ| ≥

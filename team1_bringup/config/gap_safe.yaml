@@ -1,0 +1,22 @@
+# gap_safe — 완주용 (대회 1차 시도). params.yaml 기본값이 이 프리셋과 같다 (명시용).
+#   ros2 launch team1_bringup sim_track_launch.py overrides:=$(ros2 pkg prefix team1_bringup)/share/team1_bringup/config/gap_safe.yaml
+#   python3 sim_tools/eval_gap_follow.py --overrides team1_bringup/config/gap_safe.yaml
+gap_follow:
+  ros__parameters:
+    algorithm: "improved"
+    use_preprocess: true
+    use_disparity: true
+    use_pp_steer: true
+    use_steer_rate_limit: true
+    use_speed_control: true
+    disparity_mode: "adaptive"
+    bp_ref: "near"
+    half_width: 0.25        # ⚠ 미확정 (실험 4)
+    gap_threshold: 1.0
+    min_gap_width: 0.31
+    target_mode: "center"   # balanced 비교 후 결정 (실험 4)
+    pp_lookahead_max: 2.25
+    max_steer_rate_deg: 360.0
+    max_speed: 1.0          # 실차 첫 주행 1.0 이하
+    min_speed: 0.5
+    side_slow_dist: 0.25
