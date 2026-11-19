@@ -41,6 +41,7 @@ gap_follow:
     use_disparity: false           # 차폭+여유 disparity extender
     use_speed_control: false       # 조향·앞쪽 거리 연속 감속 (false면 수업 계단식)
     use_steer_rate_limit: false    # 조향 변화량 제한
+    use_pp_steer: false            # 목표점 → pure pursuit 조향 (전환 구간 대책 1차). false = 수업(조향 = 목표 각도)
 
     # ── 기준선(수업) 전처리 ──
     baseline_fov_deg: 180.0
@@ -64,6 +65,9 @@ gap_follow:
 
     # ── 조향 ──
     max_steering_angle_deg: 24.0
+    wheelbase: 0.33                # [m] use_pp_steer. 시뮬 기본값 (TODO: E0에서 실차 실측)
+    pp_lookahead_min: 0.5          # [m] use_pp_steer: 목표점 거리 제한
+    pp_lookahead_max: 2.0
     max_steer_rate_deg: 360.0      # [deg/s]
 
     # ── 속도 ──

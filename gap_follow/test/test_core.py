@@ -15,13 +15,13 @@ from gap_follow.core import (  # noqa: E402
     GapFollowConfig, angle_window_indices, apply_bubble, compute_drive,
     disparity_extend, fill_invalid, find_best_point, find_max_gap, invalid_mask,
     limit_steer_rate, median_filter, preprocess_baseline, preprocess_robust,
-    speed_baseline, speed_control)
+    pure_pursuit_steer, speed_baseline, speed_control)
 
 # 시뮬(f1tenth_gym) / 실차(YDLiDAR TEA) 스캔 형식
 SIM = dict(n=1080, angle_min=-2.35, angle_max=2.35)
 REAL = dict(n=1515, angle_min=-np.pi, angle_max=np.pi)
 ALL_ON = dict(use_preprocess=True, use_disparity=True,
-              use_speed_control=True, use_steer_rate_limit=True)
+              use_speed_control=True, use_steer_rate_limit=True, use_pp_steer=True)
 
 
 def scan_geom(n, angle_min, angle_max):
@@ -133,6 +133,18 @@ def test_speed_control_monotonic_and_capped():
     assert speed_control(10.0, np.deg2rad(24), c) == pytest.approx(0.5)
     assert speed_control(0.1, 0.0, c) == pytest.approx(0.5)
     assert speed_control(10.0, 0.1, c) > speed_control(10.0, 0.2, c)
+
+
+def test_pure_pursuit_steer_much_smaller_than_bearing_for_far_target():
+    # 커브: 목표 38° 방향 3.15 m → 수업 방식은 38°(최대 24°로 잘림), pure pursuit 는 ~7.5°
+    a = np.deg2rad(38.0)
+    st = pure_pursuit_steer(a, 3.15, 0.33, 0.5, 5.0)
+    assert np.rad2deg(st) == pytest.approx(np.rad2deg(np.arctan2(2 * 0.33 * np.sin(a), 3.15)))
+    assert 5 < np.rad2deg(st) < 10
+    # ld 상한: 멀어도 ld_max 로 계산 → 조향이 커짐
+    assert pure_pursuit_steer(a, 3.15, 0.33, 0.5, 2.0) > st
+    assert pure_pursuit_steer(-a, 3.15, 0.33, 0.5, 5.0) == pytest.approx(-st)
+    assert pure_pursuit_steer(0.0, 3.0, 0.33, 0.5, 2.0) == 0.0
 
 
 def test_steer_rate_limit():

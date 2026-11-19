@@ -8,6 +8,8 @@
   use_disparity        : 차폭+여유를 고려한 disparity extender
   use_speed_control    : 조향각·앞쪽 거리 연속 함수로 속도 결정
   use_steer_rate_limit : 조향 변화량 제한 (노드에서 이전 조향과 dt로 적용)
+  use_pp_steer         : 목표점까지 각도 α·거리 ld 로 pure pursuit 조향 atan(2·wheelbase·sin α / ld)
+                         (수업은 조향 = α 라서 커브에서 안쪽 벽 접선 방향(α≈40°)을 보고 최대 조향 → 안쪽 벽 충돌)
 
 인덱스는 하드코딩하지 않는다. 모든 각도↔인덱스 변환은 angle_min, angle_increment로 한다.
 (시뮬 270°/1080점, 실차 YDLiDAR TEA 300°/1515점 모두 그대로 동작)
@@ -26,6 +28,7 @@ class GapFollowConfig:
     use_disparity: bool = False
     use_speed_control: bool = False
     use_steer_rate_limit: bool = False
+    use_pp_steer: bool = False           # 목표점(각도, 거리) → pure pursuit 조향각 (끄면 수업: 조향 = 목표 각도)
 
     # ── 기준선(수업) 전처리 ──
     baseline_fov_deg: float = 180.0      # 앞쪽 시야 전체 폭
@@ -49,6 +52,9 @@ class GapFollowConfig:
 
     # ── 조향 ──
     max_steering_angle_deg: float = 24.0
+    wheelbase: float = 0.33              # [m] use_pp_steer. 시뮬 기본값 (TODO: E0에서 실차 실측)
+    pp_lookahead_min: float = 0.5        # [m] use_pp_steer: 목표점 거리를 이 범위로 제한
+    pp_lookahead_max: float = 2.0
     max_steer_rate_deg: float = 360.0    # [deg/s] use_steer_rate_limit
 
     # ── 속도 ──
@@ -253,6 +259,12 @@ def speed_control(front, steer, cfg):
     return float(np.clip(min(v_steer, v_front), vmin, vmax))
 
 
+def pure_pursuit_steer(alpha, dist, wheelbase, ld_min, ld_max):
+    """목표점 (차 기준 각도 alpha[rad], 거리 dist[m]) → 조향각. ld 는 [ld_min, ld_max] 로 제한."""
+    ld = float(np.clip(dist, ld_min, ld_max))
+    return float(np.arctan2(2.0 * wheelbase * np.sin(alpha), ld))
+
+
 def limit_steer_rate(prev, target, max_rate_rad_s, dt):
     """한 주기 조향 변화량을 max_rate*dt 로 제한."""
     step = max(max_rate_rad_s * max(dt, 0.0), 0.0)
@@ -306,8 +318,13 @@ def compute_drive(ranges, angle_min, angle_increment, cfg,
 
     # [5] 조향
     max_steer = np.deg2rad(cfg.max_steering_angle_deg)
-    steer = float(np.clip(index_to_angle(s0 + best, angle_min, angle_increment),
-                          -max_steer, max_steer))
+    alpha = index_to_angle(s0 + best, angle_min, angle_increment)
+    if cfg.use_pp_steer:
+        steer = pure_pursuit_steer(alpha, float(work[best]), cfg.wheelbase,
+                                   cfg.pp_lookahead_min, cfg.pp_lookahead_max)
+    else:
+        steer = alpha
+    steer = float(np.clip(steer, -max_steer, max_steer))
 
     # [6] 앞쪽 대표 거리 = ±front_half_angle 중간값
     #     기준선: 수업처럼 정면 구간만 따로 잘라 이동평균 전처리 후 양수의 중간값
@@ -330,5 +347,5 @@ def compute_drive(ranges, angle_min, angle_increment, cfg,
     speed = float(min(speed, cfg.max_speed))
 
     dbg.update(ok=True, front=front, closest=cd, gap=(s0 + g0, s0 + g1),
-               best_index=s0 + best)
+               best_index=s0 + best, alpha=alpha)
     return steer, speed, dbg

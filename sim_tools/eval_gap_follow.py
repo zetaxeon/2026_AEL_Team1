@@ -18,6 +18,8 @@
   - VISION 인데 카메라 구간 밖이면 차선이 없으므로 gap follow 유지 + mode_drops 기록
   - 제어 --rate Hz (실차 LiDAR 20Hz), 물리 step 0.01s
   - 강건성 옵션: --range-noise σ[m], --dropout 비율(0으로 바꿈), --delay 제어 지연[s]
+  - 지표: 전체 최소 벽 거리(min_clearance) + 전환 구간(전환 후 --transition-len m) 최소 벽 거리(trans_min_clearance).
+    벽 거리는 맵 해상도(0.02 m) 단위로 계산됨
   - 종료: --laps 바퀴 / 충돌 / 역주행 / 3초 정지 / --timeout. --section-only 면 첫 LiDAR 구간만
 충돌 판정: 차 외곽(0.58x0.31m) 샘플점이 맵 벽 픽셀에 닿으면 충돌 (gym 내장 TTC 판정은 끔).
 """
@@ -209,6 +211,8 @@ def run_once(env, m, cfg, run, a):
                          exit_count=mm['exit_count'], allow_return=mm['allow_return'],
                          initial=VISION)
     handovers = []                      # LiDAR 전환 s
+    trans_until = -np.inf               # 전환 구간 = 전환 시점부터 --transition-len [m] 진행할 때까지
+    trans_clear = np.inf
     n_drop, drop_s = 0, ''
     use_gap = False
     lidar_time = 0.0
@@ -237,6 +241,7 @@ def run_once(env, m, cfg, run, a):
             mode = sw.update(*wall_sides(scan, ang_min, ang_inc, mm))
             if prev_mode == VISION and mode == LIDAR:
                 handovers.append(round(s_now, 2))
+                trans_until = progress + a.transition_len
                 if first_lidar_prog is None:
                     first_lidar_prog = progress
             if prev_mode == LIDAR and mode == VISION and not in_camera(s_now):
@@ -265,7 +270,10 @@ def run_once(env, m, cfg, run, a):
         t = (k + 1) * dt
         if use_gap:
             lidar_time += dt
-        min_clear = min(min_clear, footprint_clearance(m, x, y, yaw))
+        clr = footprint_clearance(m, x, y, yaw)
+        min_clear = min(min_clear, clr)
+        if progress <= trans_until:
+            trans_clear = min(trans_clear, clr)
         if a.trace and k % 5 == 0:
             trace.append((t, x, y, yaw, obs['linear_vels_x'][0], steer_cmd, speed_cmd, int(use_gap)))
 
@@ -323,6 +331,7 @@ def run_once(env, m, cfg, run, a):
         col_s=round(col_s, 2) if result == 'collision' else '',
         col_in_lidar=int(use_gap) if result == 'collision' else '',
         min_clearance=round(min_clear, 3),
+        trans_min_clearance=round(trans_clear, 3) if np.isfinite(trans_clear) else '',
         steer_rate_mean=round(float(np.rad2deg(dsteer.mean()) * a.rate), 2),   # [deg/s] gap follow 중
         steer_step_max=round(float(np.rad2deg(dsteer.max())), 2),              # [deg/주기]
         cb_ms_mean=round(float(np.mean(cb_ms)), 3) if cb_ms else '',
@@ -349,6 +358,8 @@ def main():
     ap.add_argument('--delay', type=float, default=0.0, help='[s] 제어 지연')
     ap.add_argument('--overrides', default=None)
     ap.add_argument('--set', nargs='*', default=[], metavar='KEY=VAL')
+    ap.add_argument('--transition-len', type=float, default=3.0,
+                    help='[m] 카메라→LiDAR 전환 후 이 거리까지를 전환 구간으로 보고 최소 벽 거리 따로 기록')
     ap.add_argument('--follow-speed', type=float, default=1.0, help='[m/s] 중심선 추종 속도')
     ap.add_argument('--tag', default='run')
     ap.add_argument('--trace', action='store_true', help='주행마다 궤적 csv 저장 (그림용)')
@@ -405,7 +416,9 @@ def main():
             lt = [r['sim_time'] for r in fin]
             if lt:
                 line += f", 구간 시간 평균 {np.mean(lt):.1f}s"
-        print(line + f", 최소 여유 {min(r['min_clearance'] for r in rs):.3f}m")
+        tc = [r['trans_min_clearance'] for r in rs if r['trans_min_clearance'] != '']
+        print(line + f", 최소 여유 {min(r['min_clearance'] for r in rs):.3f}m"
+              + (f", 전환구간 최소 {min(tc):.3f}m" if tc else ''))
     print(f'→ {out_csv}')
 
 
