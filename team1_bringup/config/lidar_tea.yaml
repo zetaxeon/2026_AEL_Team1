@@ -1,0 +1,33 @@
+# YDLIDAR TEA — ydlidar_ros2_driver 파라미터 (car_bringup_launch.py 가 읽음)
+# 기준: YDLIDAR 공식 ydlidar_ros2_driver humble 브랜치 params/TEA.yaml (원본 파일을 못 찾아 11/22 새로 작성)
+#   https://github.com/YDLIDAR/ydlidar_ros2_driver/blob/humble/params/TEA.yaml
+# 공식값과 다른 곳은 "← 공식값" 주석. TODO 는 현장에서 확인할 값 (docs/car_day_checklist.md 2단계).
+ydlidar_ros2_driver_node:
+  ros__parameters:
+    # ── 연결 (TEA 는 이더넷) ──
+    port: 192.168.0.11             # TODO 현장: LiDAR IP (공식 기본값). Jetson 이더넷을 192.168.0.x/24 로 맞춰야 함
+    baudrate: 8090                 # TODO 현장: 이더넷 모델은 이 값이 TCP 포트 (공식 기본값 8090)
+    lidar_type: 0                  # TYPE_TOF (공식값)
+    device_type: 1                 # YDLIDAR_TYPE_TCP = 네트워크 (공식값)
+    isSingleChannel: false
+    support_motor_dtr: false
+    auto_reconnect: true
+
+    # ── 프레임 / 방향 ──
+    frame_id: laser_frame          # TODO 현장: 팀 기준 frame. car_bringup_launch.py 의 TF(base_link→laser_frame) 와 같아야 함
+    reversion: true                # TODO 현장: 0°=정면, +90°=왼쪽 인지 RViz 로 확인. 반대면 reversion/inverted 조정 (공식값 true/true)
+    inverted: true
+
+    # ── 스캔 ──
+    sample_rate: 20                # [kHz 단위 코드값] 공식값
+    frequency: 20.0                # [Hz] 팀 기준 20 Hz (사양 10~30 Hz, 20 Hz 에서 각해상도 0.24°)
+    fixed_resolution: true
+    angle_min: -180.0              # [deg] 전체 360° (뒤 60° 는 사각 → 0 으로 나옴). gap_follow 가 각도로 ROI 를 자름
+    angle_max: 180.0
+    range_min: 0.15                # [m] ← 공식값 0.01. 팀 기준 0.15 (자차 가짜 점 제거, mode_manager 가 scan.range_min 미만을 버림)
+    range_max: 50.0                # [m] 공식값 (사양상 유효 거리는 반사율 10 % 에서 10 m)
+    invalid_range_is_inf: false    # 무효 점 = 0 (공식값). gap_follow 는 0 을 NaN(모름)으로 처리
+    ignore_array: ""
+    abnormal_check_count: 4
+    intensity: true
+    debug: false
