@@ -93,7 +93,7 @@ class GapFollowConfig:
     wheelbase: float = 0.33              # [m] use_pp_steer. 실측 (11/19)
     lidar_offset_x: float = 0.29         # [m] LiDAR 가 뒷축에서 앞으로. 실측 (11/19, 높이 0.13 m)
     pp_lookahead_min: float = 0.5        # [m] use_pp_steer: 목표점 거리를 이 범위로 제한
-    pp_lookahead_max: float = 1.75
+    pp_lookahead_max: float = 1.5
     max_steer_rate_deg: float = 360.0    # [deg/s] use_steer_rate_limit
 
     # ── 속도 ──

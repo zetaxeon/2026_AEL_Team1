@@ -139,7 +139,7 @@ class Track:
         return wall | room, x0, y0
 
 
-CAR_WIDTH = 0.31   # ⚠ 임시값 = f1tenth_gym 기본 차폭 (실차 실측 전)
+CAR_WIDTH = 0.31   # [m] 실측 (11/19)
 
 
 INNER_RADIUS = 1.5  # [m] 안쪽 덕트 반원 반지름. 공지 그림 비율로 어림 (≈ 통로 폭 1.5배), 실측 전 가정값

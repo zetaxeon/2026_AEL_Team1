@@ -1,6 +1,15 @@
 # 팀1 파라미터 — 현장 튜닝은 여기만 고치고 launch 다시 실행 (빌드 불필요: symlink-install 사용 시)
 # 바꿀 때마다 docs/session_log.md 에 "무엇을, 왜, 결과" 기록!
 
+# 차량 치수 (노드가 아니라 시뮬 평가 sim_tools/eval_gap_follow.py 가 읽음. 뒷축 기준)
+# Traxxas Slash 4X4 기본 차체(앞으로 튀어나온 부품 없음). 전체 길이 0.568 m = 제품 사양값(Traxxas 568mm), 실측 아님 (11/22)
+vehicle:
+  ros__parameters:
+    car_front: 0.446             # [m] 뒷축→앞 범퍼. ⚠ 앞뒤 대칭 가정값 → TODO: 앞쪽 실측해서 바꿀 것
+    car_rear: 0.122              # [m] 뒷축→뒤 범퍼 (= 0.568 - car_front)
+    car_width: 0.31              # [m] 실측 (11/19). gap_follow.car_width 와 같게 유지
+    wheelbase: 0.33              # [m] 실측 (11/19)
+
 mode_manager:
   ros__parameters:
     initial_mode: "VISION"
@@ -86,7 +95,7 @@ gap_follow:
     wheelbase: 0.33                # [m] use_pp_steer. 실측 (11/19)
     lidar_offset_x: 0.29           # [m] LiDAR: 뒷축에서 앞으로 0.29, 바닥에서 0.13 (실측 11/19). pp_steer 를 뒷축 기준으로 계산
     pp_lookahead_min: 0.5          # [m] 목표점 거리 제한
-    pp_lookahead_max: 1.75         # 실측 LiDAR 위치(뒷축 기준 pp) 반영 후 b0.4 3바퀴 5/5, 전환 22 cm (11/19 확정)
+    pp_lookahead_max: 1.5          # 11/22: 1.75 → 1.5. b0.4 3바퀴 5/5, 상자 여유 2.0/6.0/4.0 → 4.0/6.0/7.2 cm (docs 7-5)
     max_steer_rate_deg: 360.0      # [deg/s]
 
     # ── 속도 ──

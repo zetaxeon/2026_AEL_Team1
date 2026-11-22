@@ -7,7 +7,8 @@ F1TENTH 1조. 구간1 카메라 차선(`lane_follow` → `/drive_vision`), 구�
 - main 직접 push 금지. 작업 브랜치(예: `brian/gap-follow`)에서 커밋, push 전 diff 요약 확인
 - 시스템 패키지(apt, pip, 특히 numpy) 설치·변경 전 반드시 사람에게 확인. 같은 PC 에서 CARLA 학습이 돌고 있으니 CARLA 프로세스는 건드리지 말 것
 - 파라미터는 전부 `team1_bringup/config/*.yaml`. 실수는 소수점 표기(1.0). 바꾸면 `docs/session_log.md` 에 기록
-- 실차 첫 주행 `max_speed` 1.0 이하. 실측(11/19): wheelbase 0.33, 차폭 0.31, 최대 조향 약 24°, LiDAR 뒷축 앞 0.29 m·높이 0.13 m. 차 길이는 미측정(0.58 임시)
+- 실차 첫 주행 `max_speed` 1.0 이하. 실측(11/19): wheelbase 0.33, 차폭 0.31, 최대 조향 약 24°, LiDAR 뒷축 앞 0.29 m·높이 0.13 m. 
+  차 길이 0.568 = Traxxas 제품 사양값(실측 아님), 뒷축→앞 0.446/뒤 0.122 는 대칭 가정 (params.yaml `vehicle`, TODO 앞쪽 실측)
 - 시뮬 평가는 venv/conda 끄고 시스템 `python3` (f110_gym 이 ~/.local). 그림(`plot_traces.py`)만 `python3 -I`
 - rviz 는 VS Code(snap) 터미널에서 죽음 → 일반 터미널
 
@@ -25,9 +26,10 @@ F1TENTH 1조. 구간1 카메라 차선(`lane_follow` → `/drive_vision`), 구�
 - 프리셋: `gap_safe.yaml`(완주, = params.yaml), `gap_fast.yaml`(랩타임), `sim_baseline.yaml`(수업 원본)
 - 틈 기준 `gap_threshold_mode`: fixed 는 상자까지 거리 ≥ gap_threshold 면 상자 점이 틈에 포함 → center 가 상자 정면을 가리킴.
   relative = max(min, select 최대 거리 × ratio). 정적 테스트에선 해결되지만 시뮬 주행은 balanced 와 함께 0/5
-  (상자 앞 틈 없음·목표가 멀어 pp 조향이 작음) → safe 기본은 center + fixed + half_width 0.20 + pp_lookahead_max 1.75 (시뮬 b0.4 3바퀴 5/5)
+  (상자 앞 틈 없음·목표가 멀어 pp 조향이 작음) → safe 기본은 center + fixed + half_width 0.20 + pp_lookahead_max 1.5 (11/22, 시뮬 b0.4 3바퀴 5/5)
 - 점 누락은 패턴이 중요: 30 % burst·50 % random 0/5, 50 % grid 5/5. 실측 bag 으로 `sim_tools/scan_holes.py` 먼저
-- TODO: 차 길이 0.58 임시값 → 실측 후 시뮬 결과 다시 확인
+- 첫 상자 여유는 감속이 아니라 조향(pp_lookahead_max)으로만 바뀜 (docs 7-5)
+- TODO: 차 앞쪽 길이 실측 후 시뮬 결과 다시 확인
 - 계산부 `gap_follow/gap_follow/core.py`(순수 함수, `python3 -m pytest gap_follow -q`), 노드 `gap_follow_node.py`
   (실행 중 `ros2 param set`, `debug:=true` 면 /gap/scan_pre·scan_ext·breakpoints·target)
 - pp-steer-v1 태그 = 이전 구현(토글이 수업 흐름 위에 붙던 방식), `pp_top5_3laps.csv` 재현용

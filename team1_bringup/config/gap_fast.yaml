@@ -16,7 +16,7 @@ gap_follow:
     gap_threshold: 1.0
     min_gap_width: 0.31
     target_mode: "center"
-    pp_lookahead_max: 1.75  # 11/19 뒷축 기준 pp 반영 후 safe 와 맞춤 (2.25 는 아래 exp1119_fast 비교)
+    pp_lookahead_max: 1.5   # 11/22: 1.75 → 1.5 (docs 7-5)
     max_steer_rate_deg: 480.0
     max_speed: 1.5          # 실차 사용 금지 (시뮬만, docs 7-4). 실차는 safe 로 완주 확인 뒤에만
     min_speed: 0.7

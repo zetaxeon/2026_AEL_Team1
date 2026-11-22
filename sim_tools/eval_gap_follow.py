@@ -23,7 +23,8 @@
     벽 거리는 맵 해상도(0.02 m) 단위로 계산됨
   - 종료: --laps 바퀴 / 충돌 / 트랙 이탈(통로 가장자리 + 0.25 m, 카메라 구간) / 역주행 / 3초 정지 / --timeout.
   - 모드 전환 좌우 거리는 0.15 m(TEA range_min) 미만을 버림 = 누락 점(0)을 벽으로 안 봄 (실차 노드와 같게). --section-only 면 첫 LiDAR 구간만
-충돌 판정: 차 외곽(0.58x0.31m) 샘플점이 맵 벽 픽셀에 닿으면 충돌 (gym 내장 TTC 판정은 끔).
+충돌 판정: 차 외곽(params.yaml vehicle: 뒷축→앞 car_front, 뒷축→뒤 car_rear, 폭 car_width) 샘플점이
+맵 벽 픽셀에 닿으면 충돌 (gym 내장 TTC 판정은 끔). --car-front/--car-rear 로 덮어쓰기 가능.
 """
 
 import argparse
@@ -51,8 +52,6 @@ from mode_manager.switch_logic import LIDAR, VISION, SectionSwitcher, sector_min
 
 MAPS = os.path.join(REPO, 'team1_bringup', 'maps')
 PARAMS = os.path.join(REPO, 'team1_bringup', 'config', 'params.yaml')
-CAR_L, CAR_W = 0.58, 0.31             # 폭 0.31 실측(11/19). TODO: 길이 0.58 은 ⚠ 임시값(f1tenth_gym 기본) → 실측 후 결과 다시 확인
-FOOT_X = 0.33 / 2                     # [m] 외곽 중심 = 뒷축(차 위치)에서 앞으로 wheelbase/2 (차체 중앙 근사)
 SCAN_FOV, SCAN_N = 4.7, 1080          # f1tenth_gym 기본 LiDAR
 LIDAR_DIST = 0.29                     # [m] 뒷축→LiDAR (실측 11/19. f1tenth_gym 기본 0.275, lidar_dist = LiDAR-뒷축 거리)
 
@@ -118,10 +117,34 @@ def load_map(name):
 
 # ───────────────────────── 기하 ─────────────────────────
 
-_gx, _gy = np.meshgrid(np.linspace(-CAR_L / 2, CAR_L / 2, 9), np.linspace(-CAR_W / 2, CAR_W / 2, 5))
-FOOT = np.c_[_gx.ravel(), _gy.ravel()]
-FOOT = FOOT[(np.abs(FOOT[:, 0]) == CAR_L / 2) | (np.abs(FOOT[:, 1]) == CAR_W / 2)]  # 외곽만
-FOOT[:, 0] += FOOT_X
+def load_vehicle_params():
+    """params.yaml 의 vehicle 섹션 (차 외곽, 뒷축 기준). 차 위치(f1tenth_gym pose) = 뒷축."""
+    with open(PARAMS) as f:
+        v = yaml.safe_load(f)['vehicle']['ros__parameters']
+    return float(v['car_front']), float(v['car_rear']), float(v['car_width'])
+
+
+def make_footprint(front, rear, width, step=0.07):
+    """차 외곽 샘플점 (뒷축 원점, +x 앞). 앞 front, 뒤 rear, 폭 width. 변마다 step 이하 간격."""
+    nx = max(2, int(np.ceil((front + rear) / step)) + 1)
+    ny = max(2, int(np.ceil(width / step)) + 1)
+    xs = np.linspace(-rear, front, nx)
+    ys = np.linspace(-width / 2, width / 2, ny)
+    edge = [np.c_[xs, np.full(nx, ys[0])], np.c_[xs, np.full(nx, ys[-1])],
+            np.c_[np.full(ny, xs[0]), ys], np.c_[np.full(ny, xs[-1]), ys]]
+    return np.unique(np.vstack(edge), axis=0)
+
+
+def set_vehicle(front, rear, width):
+    """충돌 외곽·상자 구간 기준을 바꿈 (main 의 --car-front/--car-rear 용)."""
+    global CAR_FRONT, CAR_REAR, CAR_W, FOOT, FOOT_X, BOX_WINDOW
+    CAR_FRONT, CAR_REAR, CAR_W = front, rear, width
+    FOOT = make_footprint(front, rear, width)
+    FOOT_X = (front - rear) / 2              # 차체 중앙 = 뒷축에서 앞으로
+    BOX_WINDOW = 0.2 + (front + rear) / 2 + 0.1   # 상자 반 길이 + 차 반 길이 + 여유
+
+
+set_vehicle(*load_vehicle_params())
 
 
 def to_pix(m, x, y):
@@ -172,7 +195,7 @@ def wall_sides(scan, ang_min, ang_inc, mm):
 
 
 OFF_TRACK_MARGIN = 0.25   # [m] 차 중심이 통로 가장자리에서 이만큼 벗어나면 트랙 이탈
-BOX_WINDOW = 0.6   # [m] 상자별 최소 벽 거리: 차체 중앙(뒷축 + FOOT_X)이 상자 중심 ± 이 값 (상자 반 0.2 + 차 반 0.29 + 0.1)
+# 상자별 최소 벽 거리: 차체 중앙(뒷축 + FOOT_X)이 상자 중심 ± BOX_WINDOW 일 때 (set_vehicle 에서 계산)
 
 
 def dropout_mask(rng, n, frac, mode='random', burst=5.0):
@@ -413,6 +436,10 @@ def main():
     ap.add_argument('--set', nargs='*', default=[], metavar='KEY=VAL')
     ap.add_argument('--transition-len', type=float, default=3.0,
                     help='[m] 카메라→LiDAR 전환 후 이 거리까지를 전환 구간으로 보고 최소 벽 거리 따로 기록')
+    ap.add_argument('--car-front', type=float, default=None,
+                    help='[m] 뒷축→앞 범퍼 (기본 params.yaml vehicle.car_front)')
+    ap.add_argument('--car-rear', type=float, default=None,
+                    help='[m] 뒷축→뒤 범퍼 (기본 params.yaml vehicle.car_rear)')
     ap.add_argument('--follow-speed', type=float, default=1.0, help='[m/s] 중심선 추종 속도')
     ap.add_argument('--tag', default='run')
     ap.add_argument('--trace', action='store_true', help='주행마다 궤적 csv 저장 (그림용)')
@@ -421,6 +448,10 @@ def main():
 
     import gym  # f110_gym 등록 (시스템 파이썬)
     cfg = load_config(a.overrides, a.set)
+    f0, r0, w0 = load_vehicle_params()
+    set_vehicle(a.car_front if a.car_front is not None else f0,
+                a.car_rear if a.car_rear is not None else r0, w0)
+    print(f'차 외곽 (뒷축 기준): 앞 {CAR_FRONT:.3f} / 뒤 {CAR_REAR:.3f} / 폭 {CAR_W:.3f} m')
     a.mm, lf = load_mode_manager_params()
     a.follow_lookahead = float(lf['lookahead'])
     a.wheelbase = float(lf['wheelbase'])
@@ -442,6 +473,7 @@ def main():
                      gap_minus_car=m['track'].gap_minus_car if m['track'] else '',
                      overrides=os.path.basename(a.overrides) if a.overrides else '',
                      set=' '.join(a.set), range_noise=a.range_noise,
+                     car_front=CAR_FRONT, car_rear=CAR_REAR,
                      dropout=a.dropout, dropout_mode=a.dropout_mode if a.dropout else '', delay=a.delay, **r)
             rows.append(r)
             print(f"{name} #{run}: {r['result']:9s} lap={r['lap1_time']!s:>7} "
