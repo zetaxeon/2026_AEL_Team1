@@ -53,3 +53,9 @@
 - 바꾼 것: `pp_lookahead_max` 1.75 → 1.5 (safe·fast). 이유: b0.4 3바퀴 상자 여유 safe 2.0/6.0/4.0 → 4.0/6.0/7.2 cm, 시간 99.3 → 96.1 s
 - 걱정되는 점: w1.2 전환 구간 여유 22 → 13 cm, fast + 누락 30 % 에서 조향 변화가 한도 480 °/s 에 닿음 (#5 실차 확인)
 - 새 이슈 #6: 시뮬 LiDAR(270°/1080) vs TEA 사양(300°/0.24°@20Hz) 차이. 실차 드라이버 설정 파일(lidar_tea.yaml)은 아직 없음
+
+### 실차 준비 — 2026-11-24 (커밋 정리: 차 뒤 점 차단, 데드맨)
+- 바꾼 것: `scan_half_fov_deg` 135.0 추가 (gap_follow·mode_manager). 이유: TEA 는 ±180° 라 차 뒤 부품(Jetson·안테나·케이지) 점이 잡힘 → 시뮬 ±135° 와 같은 범위만 사용
+- 바꾼 것: `deadman_gate` 노드 + params.yaml `deadman_gate` 섹션(button 5 = RB, joy_timeout 0.5, cmd_timeout 0.3).
+  자율주행 출력 `/drive_auto` → RB 누르는 동안만 `/drive`. `car_first_run.yaml` drive_topic `/drive` → `/drive_auto`, team1_launch `drive_out` 기본 `/drive_auto`
+- 확인할 것 (현장): RB 버튼 번호 (`ros2 topic echo /joy --field buttons`), `scan_probe.py --near 0.35` 로 차체 점이 ±135° 안에 없는지

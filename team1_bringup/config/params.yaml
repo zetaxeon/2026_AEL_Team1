@@ -10,6 +10,16 @@ vehicle:
     car_width: 0.31              # [m] 실측 (11/19). gap_follow.car_width 와 같게 유지
     wheelbase: 0.33              # [m] 실측 (11/19)
 
+# 데드맨 (car_bringup_launch.py 가 기본으로 띄움). 버튼 누르는 동안만 /drive_auto → /drive
+deadman_gate:
+  ros__parameters:
+    button: 5                    # RB. TODO 현장: ros2 topic echo /joy --field buttons
+    in_topic: "/drive_auto"      # gap_follow(car_first_run.yaml) / mode_manager(team1_launch.py) 출력
+    out_topic: "/drive"          # f1tenth ackermann_mux navigation 입력
+    joy_timeout: 0.5
+    cmd_timeout: 0.3
+    rate: 50.0
+
 mode_manager:
   ros__parameters:
     initial_mode: "VISION"

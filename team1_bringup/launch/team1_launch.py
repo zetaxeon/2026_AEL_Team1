@@ -1,6 +1,9 @@
 """팀1 자율주행 노드 일괄 실행.
 
 f1tenth_stack(bringup_launch.py)과 카메라 드라이버는 별도 터미널에서 먼저 띄운다.
+실차는 car_bringup_launch.py (f1tenth_stack + TEA + deadman_gate) 를 먼저 띄운다.
+mode_manager 출력은 기본 /drive_auto → deadman_gate(RB 누르는 동안만) → /drive.
+deadman 없이 바로 mux 로 보내려면 drive_out:=/drive (권장 안 함).
 
   ros2 launch team1_bringup team1_launch.py
   ros2 launch team1_bringup team1_launch.py lidar_exec:=''          # LiDAR 노드 끔
@@ -33,9 +36,12 @@ def generate_launch_description():
         DeclareLaunchArgument('lidar_exec', default_value='gap_follow_node',
                               description="LiDAR 실행파일 이름. ''이면 LiDAR 노드 끔"),
         DeclareLaunchArgument('use_vision', default_value='true'),
+        DeclareLaunchArgument('drive_out', default_value='/drive_auto',
+                              description='mode_manager 출력. 기본 /drive_auto (deadman_gate 경유)'),
 
         Node(package='mode_manager', executable='mode_manager_node',
-             name='mode_manager', parameters=[params], output='screen'),
+             name='mode_manager', parameters=[params], output='screen',
+             remappings=[('/drive', LaunchConfiguration('drive_out'))]),
 
         Node(package='lane_follow', executable='lane_follow_node',
              name='lane_follow', parameters=[params], output='screen',

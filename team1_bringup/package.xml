@@ -12,6 +12,9 @@
   <exec_depend>lane_follow</exec_depend>
   <exec_depend>mode_manager</exec_depend>
   <exec_depend>gap_follow</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>ackermann_msgs</exec_depend>
 
   <test_depend>python3-pytest</test_depend>
 

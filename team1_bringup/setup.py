@@ -24,6 +24,8 @@ setup(
     license='TODO',
     tests_require=['pytest'],
     entry_points={
-        'console_scripts': [],
+        'console_scripts': [
+            'deadman_gate = team1_bringup.deadman_gate:main',
+        ],
     },
 )

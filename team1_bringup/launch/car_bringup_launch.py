@@ -5,12 +5,17 @@
   - ydlidar_ros2_driver humble   launch/ydlidar_launch.py, params/TEA.yaml
 실차(Jetson)에서만 실행. 데스크탑에는 f1tenth_stack·ydlidar_ros2_driver 가 없어서 실행 안 됨.
 
+데드맨(기본 포함): deadman_gate 가 RB(params.yaml deadman_gate.button) 를 누르는 동안만 /drive_auto → /drive.
+  떼거나 /joy·명령이 끊기면 속도 0. 자율주행 노드(gap_follow·mode_manager)는 /drive_auto 로 발행해야 함.
+  사람 조종 LB(/teleop, 우선순위 100)는 항상 우선.
+
   ros2 launch team1_bringup car_bringup_launch.py                      # 전부
   ros2 launch team1_bringup car_bringup_launch.py use_lidar:=false     # 1단계: 바퀴 띄우고 구동만
   ros2 launch team1_bringup car_bringup_launch.py use_base:=false      # 2단계: LiDAR 만
   ros2 launch team1_bringup car_bringup_launch.py vesc_config:=<yaml>  # VESC 설정 바꿔 끼우기 (조향 영점 등)
 
-토픽: /scan (TEA) · /drive → ackermann_mux(navigation, 우선순위 10) · /teleop(조이스틱 LB, 우선순위 100) → /ackermann_drive → VESC
+토픽: /scan (TEA) · /drive_auto → deadman_gate(RB) → /drive → ackermann_mux(navigation, 우선순위 10)
+      · /teleop(조이스틱 LB, 우선순위 100) → /ackermann_drive → VESC
 팀 노드(mode_manager·lane_follow·gap_follow)는 별도: team1_launch.py 또는 docs/car_day_checklist.md 6단계.
 
 TODO 현장 (docs/car_day_checklist.md):
@@ -39,6 +44,10 @@ def generate_launch_description():
         DeclareLaunchArgument('use_base', default_value='true',
                               description='f1tenth_stack (조이스틱·VESC·mux)'),
         DeclareLaunchArgument('use_lidar', default_value='true', description='YDLIDAR TEA 드라이버 + TF'),
+        DeclareLaunchArgument('use_deadman', default_value='true',
+                              description='deadman_gate (RB 누르는 동안만 /drive_auto → /drive). 끄지 말 것'),
+        DeclareLaunchArgument('team_params', default_value=os.path.join(team, 'config', 'params.yaml'),
+                              description='deadman_gate 파라미터(button 등)가 있는 파일'),
         DeclareLaunchArgument('lidar_params', default_value=os.path.join(team, 'config', 'lidar_tea.yaml')),
         DeclareLaunchArgument('laser_frame', default_value='laser_frame',
                               description='lidar_tea.yaml frame_id 와 같게. TODO 현장 확인'),
@@ -61,6 +70,9 @@ def generate_launch_description():
     except Exception:  # noqa: BLE001  데스크탑 등 f1tenth_stack 없는 곳
         print('[car_bringup] f1tenth_stack 없음 → use_base 무시')
 
+    acts.append(Node(
+        package='team1_bringup', executable='deadman_gate', name='deadman_gate', output='screen',
+        parameters=[lc('team_params')], condition=IfCondition(lc('use_deadman'))))
     acts.append(Node(
         package='ydlidar_ros2_driver', executable='ydlidar_ros2_driver_node',
         name='ydlidar_ros2_driver_node', output='screen', emulate_tty=True,
