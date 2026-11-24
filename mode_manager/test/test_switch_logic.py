@@ -41,3 +41,17 @@ def test_sector_min_picks_side_and_ignores_invalid():
     ranges[180 + 89] = 0.0          # range_min 미만 → 무시
     assert sector_min(ranges, angle_min, inc, 90, 10) == 0.4
     assert sector_min(ranges, angle_min, inc, -90, 10) == 5.0
+
+
+def test_sector_min_fov_limit_blocks_rear_points():
+    # 360° 스캔, 1° 간격. 뒤쪽 150° 근처에 차체(0.2 m)
+    n = 361
+    ranges = [3.0] * n
+    amin, inc = -math.pi, math.radians(1.0)
+    for i in range(n):
+        if abs(abs(math.degrees(amin + i * inc)) - 150) <= 3:
+            ranges[i] = 0.2
+    assert sector_min(ranges, amin, inc, 150.0, 10.0) == 0.2
+    assert sector_min(ranges, amin, inc, 150.0, 10.0, fov_half_deg=135.0) == math.inf   # 구간 전체가 밖
+    assert sector_min(ranges, amin, inc, 130.0, 10.0, fov_half_deg=135.0) == 3.0        # 135° 까지만 봄
+    assert sector_min(ranges, amin, inc, 90.0, 10.0, fov_half_deg=135.0) == 3.0

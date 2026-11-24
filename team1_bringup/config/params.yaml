@@ -21,6 +21,7 @@ mode_manager:
     right_angle_deg: -90.0
     sector_half_width_deg: 10.0
     cmd_timeout: 0.3
+    scan_half_fov_deg: 135.0     # ±[deg] 밖은 안 봄 (TEA ±180° 의 차 뒤 부품 차단, 시뮬 ±135° 와 같게)
 
 lane_follow:
   ros__parameters:
@@ -71,6 +72,7 @@ gap_follow:
     median_window: 5
     select_fov_deg: 90.0           # 6단계 틈 선택 ±
     safety_fov_deg: 120.0          # 5단계 확장·7단계 측면 거리 ± (센서 시야로 잘림)
+    scan_half_fov_deg: 135.0       # ±[deg] 이 밖의 점은 어떤 단계에서도 안 씀 (TEA 차 뒤 부품 차단, 시뮬과 같게)
 
     # ── 5 끊김점 + disparity extender ──
     disparity_mode: "adaptive"     # fixed | adaptive

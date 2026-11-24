@@ -391,6 +391,20 @@ def test_all_invalid_stops():
     assert speed == 0.0 and not dbg['ok']
 
 
+def test_scan_half_fov_blocks_rear_body_points():
+    """TEA ±180°: 차 뒤쪽 부품(±150°, 0.2 m)이 잡혀도 scan_half_fov 135° 밖이라 무시."""
+    r, ang, inc = make_scan(REAL, corridor(1.0), tea_blind=False)
+    body = np.abs(np.abs(ang) - np.deg2rad(150)) < np.deg2rad(3)
+    r2 = r.copy()
+    r2[body] = 0.2
+    wide = dict(safety_fov_deg=170.0)                   # 일부러 safety 를 넓힘
+    a = compute_drive(r2, REAL['angle_min'], inc, GapFollowConfig(**wide))
+    b = compute_drive(r, REAL['angle_min'], inc, GapFollowConfig(**wide))
+    assert a[:2] == b[:2] and a[2]['side'] == pytest.approx(b[2]['side'])
+    c = compute_drive(r2, REAL['angle_min'], inc, GapFollowConfig(scan_half_fov_deg=180.0, **wide))
+    assert c[2]['side'] < 0.1                            # 제한을 풀면 차체 점이 측면 거리로 잡힘
+
+
 def test_validate_rejects_bad_choice():
     with pytest.raises(ValueError):
         GapFollowConfig(target_mode='middle').validate()

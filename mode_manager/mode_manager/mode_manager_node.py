@@ -32,6 +32,7 @@ class ModeManager(Node):
         p('right_angle_deg', -90.0)
         p('sector_half_width_deg', 10.0)
         p('cmd_timeout', 0.3)           # [s]
+        p('scan_half_fov_deg', 135.0)   # ±[deg] 밖은 안 봄 (TEA 차 뒤 부품 차단, 시뮬과 같게)
 
         g = lambda n: self.get_parameter(n).value
         self.switcher = SectionSwitcher(
@@ -45,6 +46,7 @@ class ModeManager(Node):
         self.right_deg = g('right_angle_deg')
         self.half_w = g('sector_half_width_deg')
         self.cmd_timeout = g('cmd_timeout')
+        self.fov_half = g('scan_half_fov_deg')
 
         self.last_cmd = {VISION: None, LIDAR: None}
         self.last_stamp = {VISION: None, LIDAR: None}
@@ -68,7 +70,7 @@ class ModeManager(Node):
 
     def _on_scan(self, scan):
         args = (scan.ranges, scan.angle_min, scan.angle_increment)
-        kw = dict(range_min=scan.range_min, range_max=scan.range_max)
+        kw = dict(range_min=scan.range_min, range_max=scan.range_max, fov_half_deg=self.fov_half)
         left = sector_min(*args, self.left_deg, self.half_w, **kw)
         right = sector_min(*args, self.right_deg, self.half_w, **kw)
         prev = self.switcher.mode

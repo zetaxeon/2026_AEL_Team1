@@ -12,11 +12,17 @@ LIDAR = 'LIDAR'
 
 
 def sector_min(ranges, angle_min, angle_increment, center_deg, half_width_deg,
-               range_min=0.05, range_max=30.0):
-    """center_deg ± half_width_deg 구간에서 유효한 최소 거리. 유효값 없으면 inf."""
+               range_min=0.05, range_max=30.0, fov_half_deg=None):
+    """center_deg ± half_width_deg 구간에서 유효한 최소 거리. 유효값 없으면 inf.
+    fov_half_deg: ±이 각도 밖은 안 봄 (TEA ±180° 의 차 뒤 부품 차단). None 이면 제한 없음."""
     n = len(ranges)
     lo = math.radians(center_deg - half_width_deg)
     hi = math.radians(center_deg + half_width_deg)
+    if fov_half_deg is not None:
+        lo = max(lo, -math.radians(fov_half_deg))
+        hi = min(hi, math.radians(fov_half_deg))
+        if hi < lo:
+            return math.inf
     i0 = max(0, int(math.ceil((lo - angle_min) / angle_increment)))
     i1 = min(n - 1, int(math.floor((hi - angle_min) / angle_increment)))
     best = math.inf

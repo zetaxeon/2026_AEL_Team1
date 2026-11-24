@@ -69,6 +69,7 @@ class GapFollowConfig:
     median_window: int = 5               # NaN 무시 중간값 필터 창 (baseline 은 안 씀)
     select_fov_deg: float = 90.0         # 6단계 틈 선택 범위 ±[deg]
     safety_fov_deg: float = 120.0        # 5단계 모서리 확장·7단계 측면 거리 범위 ±[deg] (센서 시야로 잘림)
+    scan_half_fov_deg: float = 135.0     # ±[deg] 이 밖의 점은 어떤 단계에서도 안 씀 (TEA ±180° 의 차 뒤 부품 차단, 시뮬 ±135° 와 같게)
 
     # ── 5 끊김점 + disparity extender ──
     disparity_mode: str = 'adaptive'     # fixed | adaptive
@@ -268,7 +269,7 @@ def compute_drive_baseline(ranges, angle_min, angle_increment, cfg):
     ranges = np.asarray(ranges, dtype=float)
     n = ranges.size
     dbg = {'valid_ratio': 1.0, 'ok': False}
-    half = np.deg2rad(cfg.baseline_fov_deg) / 2.0
+    half = np.deg2rad(min(cfg.baseline_fov_deg / 2.0, cfg.scan_half_fov_deg))
     s0, s1 = angle_window_indices(n, angle_min, angle_increment, -half, half)
     if s1 <= s0:
         return 0.0, 0.0, dbg
@@ -498,7 +499,9 @@ def compute_drive_improved(ranges, angle_min, angle_increment, cfg, range_max=np
 
     # [4] ROI (use_preprocess 끄면 safety = select 하나)
     safety_deg = cfg.safety_fov_deg if cfg.use_preprocess else cfg.select_fov_deg
-    (s0, s1), (c0, c1) = roi_slices(n, angle_min, inc, safety_deg, cfg.select_fov_deg)
+    safety_deg = min(safety_deg, cfg.scan_half_fov_deg)          # 차 뒤쪽(±135° 밖) 차단
+    select_deg = min(cfg.select_fov_deg, cfg.scan_half_fov_deg)
+    (s0, s1), (c0, c1) = roi_slices(n, angle_min, inc, safety_deg, select_deg)
     if s1 <= s0 or c1 <= c0:
         return 0.0, 0.0, dbg
     # [1~3] (ROI 로 자른 뒤 처리 — 보간·필터 결과는 ROI 경계 바깥 점에 영향 받지 않음)
