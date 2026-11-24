@@ -4,8 +4,8 @@ F1TENTH 1조. 구간1 카메라 차선(`lane_follow` → `/drive_vision`), 구�
 `mode_manager` 가 둘 중 하나를 `/drive` 로 넘김. ROS2 Humble, `colcon build --symlink-install` (워크스페이스 루트에서).
 
 ## 규칙
-- main 직접 push 금지. 작업 브랜치(예: `brian/gap-follow`)에서 커밋, push 전 diff 요약 확인
-- 시스템 패키지(apt, pip, 특히 numpy) 설치·변경 전 반드시 사람에게 확인. 같은 PC 에서 CARLA 학습이 돌고 있으니 CARLA 프로세스는 건드리지 말 것
+- 혼자 쓰는 레포: main 에서 바로 작업. 커밋은 작업 단위로 나눠서
+- 시스템 패키지(apt, pip, 특히 numpy) 설치·변경 전 반드시 사람에게 확인
 - 파라미터는 전부 `team1_bringup/config/*.yaml`. 실수는 소수점 표기(1.0). 바꾸면 `docs/session_log.md` 에 기록
 - 실차 첫 주행 `max_speed` 1.0 이하. 실측(11/19): wheelbase 0.33, 차폭 0.31, 최대 조향 약 24°, LiDAR 뒷축 앞 0.29 m·높이 0.13 m. 
   차 길이 0.568 = Traxxas 제품 사양값(실측 아님), 뒷축→앞 0.446/뒤 0.122 는 대칭 가정 (params.yaml `vehicle`, TODO 앞쪽 실측)
