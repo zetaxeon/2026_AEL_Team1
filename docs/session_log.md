@@ -59,3 +59,10 @@
 - 바꾼 것: `deadman_gate` 노드 + params.yaml `deadman_gate` 섹션(button 5 = RB, joy_timeout 0.5, cmd_timeout 0.3).
   자율주행 출력 `/drive_auto` → RB 누르는 동안만 `/drive`. `car_first_run.yaml` drive_topic `/drive` → `/drive_auto`, team1_launch `drive_out` 기본 `/drive_auto`
 - 확인할 것 (현장): RB 버튼 번호 (`ros2 topic echo /joy --field buttons`), `scan_probe.py --near 0.35` 로 차체 점이 ±135° 안에 없는지
+
+### Proposal 자료 — 2026-11-24 (수업 원본 vs gap_safe 비교, 비교 영상)
+- 파라미터 변경 없음. 지금 main 코드로 b0.4 다시 평가 (`sim_tools/results/exp1124_proposal/`)
+- 결과: 미션 3바퀴 × 5 — 원본 0/5 (전환 직후 커브 s≈9.8, 최고 1.0 m/s 로 낮춰도 같음) / gap_safe 5/5 96.1 s, 상자 4.0/6.0/7.2 cm.
+  상자 직전(s 12.5) 출발 — 원본 0/5 (첫 상자 s 13.5) / gap_safe 5/5. 기능 하나씩 켜기: pp_steer 에서 0/5 → 5/5
+- 도구: `eval_gap_follow.py --start-s`, `run_once(record=)`, `sim_tools/make_compare_video.py` (record → render)
+- 정리: `docs/upgrade_summary.md`, 영상 `sim_tools/results/video/compare_baseline_vs_safe.mp4`
