@@ -66,3 +66,7 @@
   상자 직전(s 12.5) 출발 — 원본 0/5 (첫 상자 s 13.5) / gap_safe 5/5. 기능 하나씩 켜기: pp_steer 에서 0/5 → 5/5
 - 도구: `eval_gap_follow.py --start-s`, `run_once(record=)`, `sim_tools/make_compare_video.py` (record → render)
 - 정리: `docs/upgrade_summary.md`, 영상 `sim_tools/results/video/compare_baseline_vs_safe.mp4`
+- (같은 날 추가) 발표 영상을 gap_safe 단독으로 다시 만듦: `sim_tools/make_safe_demo.py` → `sim_tools/results/video/safe_demo.mp4` (66 s). 비교 영상은 그대로 둠
+- 30 % 무작위 누락 3바퀴 × 5 (`safe_drop0.3.csv`): 5/5, LiDAR 구간 15회 통과, 상자 4.0/6.0/6.3 cm
+- `upgrade_summary.md` 는 ablation 중심으로 다시 씀, 카메라 구간 = 시뮬 대체 주행(중심선 pure pursuit) 명시
+- docs 7-3: balanced·relative 를 지금 코드 기준(세 번째 상자 0/5)으로 고침
