@@ -75,3 +75,9 @@
   (`sim_tools/check_baseline_template.py`). 다른 점: 빈칸 해석 2곳, 유효 점 없을 때 정지, max_speed 상한. upgrade_summary 에 "수업 흐름을 재구현한 기준선" 명시
 - (같은 날 추가) 7분 발표용 짧은 영상 `safe_demo_short.mp4` (25 s, `make_safe_demo.py render --short`). 상자 라벨이 화면 밖에서 사이드바에 겹치던 문제 수정 (기존 safe_demo.mp4 는 다시 만들지 않음)
 - (같은 날 추가) 노드-토픽 구조도 `docs/figures/node_graph_car.{dot,png,svg}` (팀 노드 4개는 실제로 띄워 ros2 node info 로 확인), upgrade_summary 1장으로 추가
+
+### 실차 준비 — 2026-11-24 (체크리스트 순서 조정, 인계 문서)
+- `car_day_checklist.md` 순서: ① deadman → ② /scan·차체 점 → ③ bag + 누락 패턴(가장 중요) → ④ 조향 영점·최대각 → ⑤ 앞 범퍼 → ⑥ 상자 인식(정지) → ⑦ 0.5 m/s
+- 고친 점: 브랜치 main, 시험 명령을 `/drive` 직접 pub → `/drive_auto` + RB (deadman_gate 가 `/drive` 에 항상 발행해서 섞임), 단계별 통과 기준,
+  ⑥ 정지 인식 시험 추가(`max_speed:=0.0` + RB 안 누름), ④ servo_min/max 가 최대 조향을 막는지 확인 항목
+- `docs/handoff_car_day.md`: 노트북 Claude Code 용 현재 상태·오늘 목적·판단 기준·하지 말 것

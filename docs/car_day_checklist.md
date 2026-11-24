@@ -1,13 +1,22 @@
-# 실차 첫날 체크리스트 (혼자 진행용)
+# 실차 체크리스트 (혼자 진행용, 11/24 순서)
 
-> 브랜치 `brian/car-bringup`. 순서: 0 준비 → 1 바퀴 띄우고 구동 → 2 LiDAR RViz → 3 bag 녹화 → 4 조향 영점 → 5 앞뒤 길이 실측 → 6 safe 0.5 m/s 상자 구간.
-> **TODO** 표시는 현장에서 확인할 값. 확인하면 이 파일과 해당 yaml 을 고치고 `docs/session_log.md` 에 기록.
-> gap_follow 설정은 **시뮬 결과만 있음** (`docs/gap_follow_sim.md` 맨 위). 6단계 전까지는 자율주행 노드를 띄우지 않는다.
+> 브랜치 **main**. 노트북 Claude Code 에 넘길 상황 설명은 `docs/handoff_car_day.md`.
+> 순서: 0 준비 → **① 바퀴 띄우고 deadman** → **② LiDAR /scan·차체 점** → **③ bag 녹화 + 누락 패턴 (가장 중요)**
+> → ④ 조향 영점·최대 조향각 → ⑤ 앞 범퍼 길이 실측 → ⑥ 상자 인식 거리 (차 정지) → ⑦ 0.5 m/s 상자 구간.
+> 각 단계의 **통과 기준**을 못 넘으면 다음 단계로 가지 않는다 (③ 결과는 ⑦ 진행 여부만 정함, 아래 ③ 참고).
+> **TODO** = 현장에서 확인할 값. 확인하면 이 파일·해당 yaml 을 고치고 `docs/session_log.md` 에 기록.
+> gap_follow 설정은 **시뮬 결과만 있음** (`docs/gap_follow_sim.md` 맨 위). ⑥ 전까지는 자율주행 노드를 띄우지 않는다.
+
+**구동 구조 (11/24 deadman 이후)**
+- 자율주행 명령은 `/drive_auto` 로 보낸다 → `deadman_gate` 가 **RB 를 누르는 동안만** `/drive` 로 넘김.
+  RB 를 떼거나, `/joy` 가 0.5 s 끊기거나, `/drive_auto` 가 0.3 s 끊기면 속도 0.
+- `deadman_gate` 는 `/drive` 에 **항상 50 Hz 로 발행**한다 (안 누르면 0). 그래서 **`/drive` 에 직접 `ros2 topic pub` 하지 말 것** — 두 발행이 섞여 덜컥거림.
+- 사람 조종 = **LB 누르고 스틱** (`/teleop`, mux 우선순위 100 > `/drive` 10).
 
 **안전 규칙 (매 단계)**
-- **비상 정지 = 조이스틱 LB 누르고 스틱 중립.** LB 를 누르면 `/teleop`(우선순위 100)이 `/drive`(10)를 덮어서 속도 0 이 나감. 그다음 Ctrl+C, 최후엔 배터리 분리
-- 구동 시험(1·4단계)은 **바퀴를 띄운 상태**로 먼저. 바닥 주행은 0.5 m/s 이하
-- 조이스틱은 `joy_teleop_slow.yaml` 로 (스틱 끝 1 m/s). f1tenth 기본값은 스틱 끝 5 m/s
+- **정지 = RB 떼기.** 그래도 움직이면 **LB 누르고 스틱 중립** → Ctrl+C → 최후엔 배터리 분리
+- 구동 시험(①·④-1)은 **바퀴를 띄운 상태**로 먼저. 바닥 주행은 0.5 m/s 이하
+- 조이스틱은 `joy_teleop_slow.yaml` (스틱 끝 1 m/s). f1tenth 기본값은 스틱 끝 5 m/s
 
 ---
 
@@ -18,20 +27,22 @@
 source /opt/ros/humble/setup.bash
 source ~/f1tenth_ws/install/setup.bash
 export ROS_DOMAIN_ID=0        # TODO 현장: 노트북으로 RViz 볼 거면 노트북도 같은 번호
+T=~/f1tenth_ws/src/2026_AEL_Team1/team1_bringup/config
 ```
 
-코드 받기·빌드:
+코드 받기·빌드 (**main**, brian/* 브랜치는 지움):
 ```bash
-cd ~/f1tenth_ws/src/2026_AEL_Team1 && git fetch && git checkout brian/car-bringup && git pull
+cd ~/f1tenth_ws/src/2026_AEL_Team1 && git fetch && git checkout main && git pull
 cd ~/f1tenth_ws && colcon build --symlink-install --packages-select gap_follow mode_manager lane_follow team1_bringup
 source ~/f1tenth_ws/install/setup.bash
+ros2 pkg executables team1_bringup        # deadman_gate 가 보여야 함
 ```
 
-필요한 패키지가 있는지:
+필요한 패키지:
 ```bash
 for p in f1tenth_stack ydlidar_ros2_driver vesc_driver vesc_ackermann ackermann_mux joy joy_teleop; do printf '%-22s ' $p; ros2 pkg prefix $p 2>&1; done
 ```
-- `ydlidar_ros2_driver` 가 없으면 (인터넷·sudo 필요, 시간 걸림 — 가능하면 전날):
+- `ydlidar_ros2_driver` 가 없으면 (인터넷·sudo 필요, 시간 걸림):
   ```bash
   cd ~ && git clone https://github.com/YDLIDAR/YDLidar-SDK.git && cd YDLidar-SDK && mkdir -p build && cd build && cmake .. && make -j4 && sudo make install
   cd ~/f1tenth_ws/src && git clone -b humble https://github.com/YDLIDAR/ydlidar_ros2_driver.git
@@ -46,25 +57,17 @@ sudo nmcli con up tea
 ping -c 3 192.168.0.11                       # 응답 있어야 함. 없으면 LiDAR 전원·랜선·IP(TODO) 확인
 ```
 
-VESC 포트:
+VESC 포트·설정을 레포로 복사 (1회차 캘리브레이션 값이 Jetson f1tenth_stack 에 있다고 가정 — TODO 확인):
 ```bash
-ls -l /dev/sensors/vesc /dev/ttyACM* 2>/dev/null    # TODO 현장: f1tenth vesc.yaml 기본 port=/dev/sensors/vesc (udev 규칙 필요)
+ls -l /dev/sensors/vesc /dev/ttyACM* 2>/dev/null
+cp $(ros2 pkg prefix f1tenth_stack)/share/f1tenth_stack/config/vesc.yaml $T/vesc_team1.yaml
+grep -nE "port|speed_to_erpm_gain|steering_angle_to_servo|servo_m(in|ax)" $T/vesc_team1.yaml
 ```
-팀 VESC 설정을 레포로 복사해서 기록 (1회차 캘리브레이션 값이 Jetson 의 f1tenth_stack 에 있다고 가정 — TODO 현장 확인):
-```bash
-cp $(ros2 pkg prefix f1tenth_stack)/share/f1tenth_stack/config/vesc.yaml ~/f1tenth_ws/src/2026_AEL_Team1/team1_bringup/config/vesc_team1.yaml
-grep -nE "port|speed_to_erpm_gain|steering_angle_to_servo" ~/f1tenth_ws/src/2026_AEL_Team1/team1_bringup/config/vesc_team1.yaml
-```
-- `port` 가 위 `ls` 결과와 다르면 `vesc_team1.yaml` 에서 고침. 아래부터 `vesc_config:=` 로 이 파일을 씀
-
-이후 반복해서 쓰는 변수 (터미널마다):
-```bash
-T=~/f1tenth_ws/src/2026_AEL_Team1/team1_bringup/config
-```
+- `port` 가 위 `ls` 결과와 다르면 `vesc_team1.yaml` 에서 고침. 아래부터 `vesc_config:=$T/vesc_team1.yaml`
 
 ---
 
-## 1. 바퀴 띄우고 구동 확인 (LiDAR 없이)
+## ① 바퀴 띄우고 구동 + deadman 확인
 
 차를 받침대에 올려 **바퀴가 뜬 상태**로.
 
@@ -73,163 +76,212 @@ T=~/f1tenth_ws/src/2026_AEL_Team1/team1_bringup/config
 ros2 launch team1_bringup car_bringup_launch.py use_lidar:=false \
   vesc_config:=$T/vesc_team1.yaml joy_config:=$T/joy_teleop_slow.yaml
 ```
-터미널 B — 패드 버튼·축 번호 확인 (TODO 현장: LB=buttons[4], 속도=axes[1], 조향=axes[2] 인지):
-```bash
-ros2 topic echo /joy --field axes
-ros2 topic echo /joy --field buttons
-```
-확인할 것 (LB 누른 채):
-- [ ] 왼쪽 스틱 앞 → 바퀴 **앞으로** 돎 / 뒤 → 뒤로. 반대면 `speed_to_erpm_gain` 부호 (TODO)
-- [ ] 오른쪽 스틱 왼쪽 → 앞바퀴 **왼쪽**으로. 반대면 `steering_angle_to_servo_gain` 부호 (TODO)
-- [ ] LB 떼면 바로 멈춤
-- [ ] 명령이 VESC 로 가는지: `ros2 topic echo /ackermann_drive --field drive`
+- [ ] 로그에 `deadman_gate: buttons[5] 누르는 동안만 /drive_auto → /drive` + `정지: no_cmd` 또는 `released`
 
-자율주행 경로(`/drive`) 확인 — **LB 떼고**, 3초만 0.3 m/s:
+터미널 B — 패드 번호 (TODO 현장: LB=buttons[4], **RB=buttons[5]**, 속도=axes[1], 조향=axes[2]):
 ```bash
-timeout 3 ros2 topic pub -r 20 /drive ackermann_msgs/msg/AckermannDriveStamped "{drive: {speed: 0.3, steering_angle: 0.0}}"
+ros2 topic echo /joy --field buttons      # RB 누를 때 바뀌는 칸 번호
+ros2 topic echo /joy --field axes
 ```
-- [ ] 3초 돌고 멈춤 (mux 타임아웃 0.2 s). 안 멈추면 LB + 스틱 중립 → 원인 확인 전 다음 단계 금지
-- [ ] 돌고 있는 중에 LB 누르면 바로 멈춤 (조이스틱이 우선)
+- RB 번호가 5 가 아니면: `params.yaml` `deadman_gate.button` 고치고 터미널 A 다시 실행
+
+**사람 조종 (LB 누른 채):**
+- [ ] 왼쪽 스틱 앞 → 바퀴 **앞으로** / 뒤 → 뒤로. 반대면 `speed_to_erpm_gain` 부호 (TODO)
+- [ ] 오른쪽 스틱 왼쪽 → 앞바퀴 **왼쪽**. 반대면 `steering_angle_to_servo_gain` 부호 (TODO)
+- [ ] LB 떼면 바로 멈춤
+
+**deadman (자율주행 경로).** 터미널 B — 가짜 자율주행 명령 0.3 m/s 를 계속 보냄:
+```bash
+ros2 topic pub -r 20 /drive_auto ackermann_msgs/msg/AckermannDriveStamped "{drive: {speed: 0.3, steering_angle: 0.0}}"
+```
+- [ ] RB **안 누름** → 바퀴 안 돎 (터미널 A `정지: released`)
+- [ ] RB **누름** → 바퀴 돎 (`통과 (자율주행)`)
+- [ ] RB **뗌** → **즉시** 멈춤  ← 핵심
+- [ ] RB 누른 채 터미널 B Ctrl+C → 0.3 s 안에 멈춤 (`cmd_stale`)
+- [ ] 다시 pub, RB 누른 채 **LB 누르고 스틱 중립** → 멈춤 (사람 조종 우선)
+- [ ] (가능하면) RB 누른 채 조이스틱 수신기 뽑기 → 0.5 s 안에 멈춤 (`joy_stale`)
+- [ ] 명령이 VESC 로 가는지: `ros2 topic echo /ackermann_drive --field drive` (TODO: 토픽 이름 확인)
+
+**통과 기준:** RB 떼면 즉시, 명령·조이스틱 끊기면 0.5 s 안에 멈춤. 하나라도 안 되면 **여기서 중단**하고 원인부터.
 
 ---
 
-## 2. LiDAR RViz 확인
+## ② LiDAR /scan + 차체 점
 
-터미널 A (1단계 것 Ctrl+C 후, 이번엔 LiDAR 포함):
+터미널 A (① 것 Ctrl+C 후 LiDAR 포함):
 ```bash
 ros2 launch team1_bringup car_bringup_launch.py \
   vesc_config:=$T/vesc_team1.yaml joy_config:=$T/joy_teleop_slow.yaml
 ```
-터미널 B — 주기·점 수·방향:
+터미널 B:
 ```bash
 ros2 topic hz /scan                                   # 20 Hz 근처
-python3 ~/f1tenth_ws/src/2026_AEL_Team1/sim_tools/scan_probe.py
+python3 ~/f1tenth_ws/src/2026_AEL_Team1/sim_tools/scan_probe.py --near 0.35
 ```
-확인할 것 (`scan_probe.py` 출력 보면서):
-- [ ] 20 Hz 근처, 약 1515점, −180~+180°, `frame=laser_frame` (TODO: 다르면 `lidar_tea.yaml` frame_id 와 launch `laser_frame:=` 맞추기)
-- [ ] 차 **정면** 30 cm 에 손/상자 → `정면` 값만 0.3 근처로
+- [ ] 20 Hz 근처, 약 1515점, −180~+180°, `frame=laser_frame` (TODO: 다르면 `lidar_tea.yaml` frame_id 와 launch `laser_frame:=`)
+- [ ] 차 **정면** 30 cm 에 손/상자 → `정면` 값만 0.3 근처
 - [ ] 차 **왼쪽** → `+90(왼)` 만, 오른쪽 → `-90(오)` 만 작아짐.
-      좌우가 반대면 `lidar_tea.yaml` 의 `reversion`/`inverted` 바꿔 보기, 앞뒤가 반대면 launch `laser_yaw:=3.14159` (TODO)
+      좌우 반대면 `lidar_tea.yaml` `reversion`/`inverted`, 앞뒤 반대면 launch `laser_yaw:=3.14159` (TODO)
+- [ ] **차체 점**: 차 주변 35 cm 안을 비우고 `0.35 m 안 점` 확인. **`±135° 안!` 이 뜨면 안 됨**
+      (뜨면 그 각도의 부품 위치를 옮기거나 `scan_half_fov_deg` 를 줄임 — gap_follow·mode_manager 가 그 점을 벽으로 봄)
 - [ ] 유효 비율 기록 (이전 측정 약 0.5) → `session_log.md`
-- [ ] 15 cm 안 가짜 점이 안 보임 (`range_min` 0.15)
 
-RViz (Jetson 모니터 또는 같은 ROS_DOMAIN_ID 의 노트북):
+RViz (Jetson 모니터 또는 같은 ROS_DOMAIN_ID 노트북, **일반 터미널**):
 ```bash
 rviz2 -d $(ros2 pkg prefix team1_bringup)/share/team1_bringup/rviz/gap_debug.rviz -f laser_frame
 ```
-- [ ] `/scan`(흰색)이 덕트 벽 모양으로 보임. 유리·반사면에서 점이 끊기는지 메모
+- [ ] `/scan` 이 덕트 벽 모양. 유리·반사면에서 점이 끊기는지 메모
+
+**통과 기준:** 방향 맞음 + ±135° 안 차체 점 없음.
 
 ---
 
-## 3. bag 녹화 (누락 패턴 확인용, #5)
+## ③ bag 녹화 + 누락 패턴 (가장 중요)
 
-2단계 터미널 A 그대로. 차를 **손으로 밀거나** 조이스틱(LB)으로 0.5 m/s 이하로 덕트 통로 → 상자 구간 → 커브를 지나가며 녹화.
+시뮬 결과가 누락 **패턴**에 따라 갈린다: 30 % random·50 % grid 는 통과, **30 % burst(연속 구멍)·50 % random 은 0/5**.
+실제 TEA 패턴이 어느 쪽인지가 ⑦ 진행 여부를 정한다.
+
+② 터미널 A 그대로. 덕트 안에서 (a) 정지 10초, (b) 손으로 밀거나 LB 조종 0.5 m/s 이하로 통로 → 상자 → 커브 2~3회.
 
 터미널 C:
 ```bash
 mkdir -p ~/bags && cd ~/bags
 ros2 bag record -o duct_0 /scan /tf /tf_static /odom /joy /teleop /drive /ackermann_drive
 ```
-(Ctrl+C 로 끝. 정지 상태 10초 + 통과 2~3회 권장. 이름은 duct_1, duct_2 … 로)
-
-바로 누락 패턴 확인:
+바로 분석:
 ```bash
-python3 ~/f1tenth_ws/src/2026_AEL_Team1/sim_tools/scan_holes.py ~/bags/duct_0 --fov 120 \
-  --out ~/f1tenth_ws/src/2026_AEL_Team1/sim_tools/results/holes_duct_0.csv
+cd ~/f1tenth_ws/src/2026_AEL_Team1
+python3 sim_tools/scan_holes.py ~/bags/duct_0 --fov 120 --out sim_tools/results/holes_duct_0.csv
+python3 sim_tools/analyze_car_bag.py ~/bags/duct_0 --out sim_tools/results/car1124
 ```
-- [ ] 유효 비율, 구멍 길이 히스토그램, `max_fill_gap=5 로 보간되는 누락 점 비율`, 인덱스별 누락 빈도(1.0 근처면 grid 패턴) → `session_log.md`, #5
-- [ ] bag 을 USB/노트북으로 복사 (데스크탑에서 `bag_replay_launch.py` 로 다시 보려고)
+- [ ] 기록: 유효 비율, 구멍 길이 히스토그램·평균·최대, **`max_fill_gap=5` 가 덮는 누락 점 비율**, 인덱스별 누락 빈도(1.0 근처 = grid)
+- [ ] bag 을 USB/노트북으로 복사
+
+**판단 (⑦ 진행 여부)** — 자세한 근거 `docs/handoff_car_day.md`
+| scan_holes 결과 | 시뮬 대응 | ⑦ |
+|---|---|---|
+| 구멍 대부분 1~5점 (max_fill_gap 이 누락 점 대부분을 덮음), 또는 매 스캔 같은 인덱스(grid) | random 30 % / grid 50 % → 5/5 | 진행 |
+| 6점 이상 구멍이 많음 (덮는 비율 낮음), 누락 30 % 이상 | burst 30 % → **0/5** | ⑦ 은 **상자 1개, LB 대기**로만. 데스크탑에서 `--dropout-mode burst --dropout-burst <실측 평균>` 재평가 후 대책 |
+| 유효 비율 < 0.5 이고 random | random 50 % → **0/5** | 위와 같음 |
 
 ---
 
-## 4. 조향 영점
+## ④ 조향 영점·최대 조향각
 
-**4-1 바퀴 띄우고 눈으로.** 2단계 터미널 A 그대로, LB 떼고:
+**④-1 영점 (바퀴 띄우고).** ② 터미널 A 그대로. 터미널 B:
 ```bash
-timeout 5 ros2 topic pub -r 20 /drive ackermann_msgs/msg/AckermannDriveStamped "{drive: {speed: 0.0, steering_angle: 0.0}}"
+ros2 topic pub -r 20 /drive_auto ackermann_msgs/msg/AckermannDriveStamped "{drive: {speed: 0.0, steering_angle: 0.0}}"
 ```
-- [ ] 앞바퀴가 차체와 평행. 아니면 `vesc_team1.yaml` 의 `steering_angle_to_servo_offset` 을 0.01 씩 바꾸고 터미널 A 다시 실행 (TODO: 지금 값 기록)
+RB 누른 채:
+- [ ] 앞바퀴가 차체와 평행. 아니면 `vesc_team1.yaml` `steering_angle_to_servo_offset` 을 0.01 씩 → 터미널 A 재실행 (TODO: 이전 값 기록)
 
-**4-2 바닥에서 직진.** 평평한 바닥에 2 m 테이프 직선, 차를 선 위에 맞추고:
-```bash
-timeout 4 ros2 topic pub -r 20 /drive ackermann_msgs/msg/AckermannDriveStamped "{drive: {speed: 0.5, steering_angle: 0.0}}"
-```
-- [ ] 약 2 m 가서 선에서 옆으로 벗어난 거리 측정. 왼쪽으로 휘면 offset 을 반대 방향으로 조정 → 반복. 2 m 에 5 cm 이내면 OK
+**④-2 최대 조향각 (바퀴 띄우고).** `steering_angle` 을 0.419 (= 24°), −0.419 로 바꿔 같은 명령, RB 누른 채:
+- [ ] 좌·우 앞바퀴 각도를 각도기/휴대폰으로 측정 → `session_log.md`
+- [ ] 24° 보다 작으면: `vesc_team1.yaml` 의 `servo_min`/`servo_max` 가 막는지 확인.
+      (f1tenth 기본값 gain −1.2135·offset 0.5304·servo 0.15~0.85 라면 계산상 약 18° 에서 잘림 — **값 확인 필요**)
+- [ ] 실제 최대각 ≠ 24° 면 `params.yaml` `gap_follow.max_steering_angle_deg` 를 실측값으로 (CLAUDE.md 실측 24° 도 고침)
+
+**④-3 바닥 직진.** 2 m 테이프 직선 위에 차, 터미널 B 를 speed 0.5·steering 0.0 으로 pub, RB 4초:
+- [ ] 2 m 에 옆으로 5 cm 이내. 아니면 offset 조정 반복
+- [ ] (선택) 최대 조향 원: speed 0.3·steering 0.419 로 RB, 뒷축 중심이 그리는 원 지름 D → 실제 δ = atan(0.33 / (D/2)). 24° 면 D ≈ 1.48 m
 - [ ] 최종 offset 을 `vesc_team1.yaml` 에 저장, `session_log.md` 에 이전/이후 값
 
 ---
 
-## 5. 앞·뒤 길이 실측 (뒷축 기준)
+## ⑤ 앞 범퍼 길이 실측 (뒷축 기준)
 
 줄자로 **뒷축 중심(뒷바퀴 축 선)** 에서:
 - [ ] 앞 범퍼 끝까지 = `car_front` (지금 0.446 = 사양 전체 길이 0.568 대칭 가정)
 - [ ] 뒤 범퍼 끝까지 = `car_rear` (지금 0.122)
-- [ ] (가능하면) 바닥 → 뒷축 중심 높이 → 2단계 launch `laser_z:=0.13-이 값`
+- [ ] (가능하면) 바닥 → 뒷축 중심 높이 → launch `laser_z:=0.13-이 값`
 - [ ] (확인) 뒷축 → LiDAR 중심 0.29, 차폭 0.31
 
-`team1_bringup/config/params.yaml` 의 `vehicle:` 섹션 고치기:
-```bash
-nano ~/f1tenth_ws/src/2026_AEL_Team1/team1_bringup/config/params.yaml    # vehicle: car_front / car_rear
-```
-나중에 데스크탑에서 시뮬 재확인 (차 외곽만 바뀜):
+`params.yaml` `vehicle:` 고치기. **앞쪽이 0.446 보다 3 cm 이상 길면** 시뮬 여유가 줄 수 있으니 ⑦ 은 0.5 m/s 상자 하나씩만, 데스크탑에서 재평가:
 ```bash
 cd ~/sim_ws/src/2026_AEL_Team1 && git pull
-for p in safe fast; do python3 sim_tools/eval_gap_follow.py -n 5 --laps 3 --tag ${p}_carmeas \
-  --out sim_tools/results/exp_carmeas --overrides team1_bringup/config/gap_$p.yaml --maps track_w1.0_b0.4; done
-python3 sim_tools/summarize_results.py sim_tools/results/exp_carmeas
+python3 sim_tools/eval_gap_follow.py -n 5 --laps 3 --tag safe_carmeas --out sim_tools/results/exp_carmeas \
+  --overrides team1_bringup/config/gap_safe.yaml --maps track_w1.0_b0.4
 ```
 
 ---
 
-## 6. safe 저속(0.5 m/s) 상자 구간
+## ⑥ 상자 인식 거리 (차 정지)
 
-mode_manager·카메라 없이 **gap_follow 만** `/drive` 로. 차를 **LiDAR 구간(덕트) 입구**, 첫 상자 앞 2 m 이상 떨어진 곳에 통로 방향으로 놓는다.
-(`car_first_run.yaml`: gap_safe + `max_speed` 0.5 + debug 토픽)
+차는 **움직이지 않는다**: `max_speed:=0.0` + RB 안 누름 (이중). gap_follow 판단만 본다.
+덕트 통로 가운데에 차를 놓고, 상자를 한쪽 벽에 붙여(시뮬 b0.4 = 통로 폭의 40 %) **LiDAR → 상자 앞면 거리**를 바꿔 가며 녹화.
 
-터미널 A (2단계 것 그대로 켜 둠):
+터미널 A (② 것 그대로), 터미널 B:
 ```bash
-ros2 launch team1_bringup car_bringup_launch.py \
-  vesc_config:=$T/vesc_team1.yaml joy_config:=$T/joy_teleop_slow.yaml
+ros2 run gap_follow gap_follow_node --ros-args \
+  --params-file $T/params.yaml --params-file $T/gap_safe.yaml --params-file $T/car_first_run.yaml -p max_speed:=0.0
 ```
-터미널 C — **먼저** 녹화 시작:
+- [ ] 로그 `algorithm=improved`, `callback ... mean=?ms` (TODO: Jetson 계산 시간, 50 ms 보다 훨씬 작아야 함)
+
+거리마다 (2.0 / 1.5 / 1.2 / 1.0 / 0.8 / 0.6 m) 터미널 C 에서 5초씩:
 ```bash
-cd ~/bags && ros2 bag record -o safe05_0 /scan /tf /tf_static /odom /joy /teleop /drive /ackermann_drive \
+cd ~/bags && timeout 5 ros2 bag record -o box_d1.0 /scan /gap/scan_pre /gap/scan_ext /gap/breakpoints /gap/target /drive_auto
+```
+분석:
+```bash
+cd ~/f1tenth_ws/src/2026_AEL_Team1 && python3 sim_tools/analyze_car_bag.py ~/bags/box_d* --out sim_tools/results/car1124_box
+```
+- [ ] bag 마다 summary 의 `front_median`(앞 장애물 거리) · `alpha_median`(목표 각도, + = 왼쪽) 를 표로 → `session_log.md`
+- [ ] 상자 모서리에 노란 구(`/gap/breakpoints`)가 찍히는지 (RViz)
+- 시뮬 기대: 틈 기준 fixed 1.0 m 라 **상자가 약 1.0 m 안에 들어와야** 목표가 상자 반대쪽으로 비켜남 (docs 7-5 원인 2)
+
+**통과 기준:** 1.0 m 이하에서 목표가 상자 반대쪽(틈 쪽)으로 비켜남 + 모서리 검출. 0.6 m 까지도 안 비켜나면 ⑦ 하지 않음.
+
+---
+
+## ⑦ 0.5 m/s 상자 구간
+
+gap_follow 만 (mode_manager·카메라 없음). `car_first_run.yaml` = gap_safe + `max_speed` 0.5 + debug + 출력 `/drive_auto`.
+차를 덕트 입구, 첫 상자 앞 2 m 이상에 통로 방향으로.
+
+터미널 C — **먼저** 녹화:
+```bash
+cd ~/bags && ros2 bag record -o safe05_0 /scan /tf /tf_static /odom /joy /teleop /drive_auto /drive /ackermann_drive \
   /gap/scan_pre /gap/scan_ext /gap/breakpoints /gap/target /rosout
 ```
-터미널 B — **LB 잡은 채로** 실행 (LB 누르고 있으면 차는 안 움직임):
+터미널 B (⑥ 것 Ctrl+C 후, `max_speed:=0.0` **빼고**):
 ```bash
 ros2 run gap_follow gap_follow_node --ros-args \
   --params-file $T/params.yaml --params-file $T/gap_safe.yaml --params-file $T/car_first_run.yaml
 ```
-- [ ] 로그에 `algorithm=improved ... max_speed=0.50`, `callback ... mean=?ms` (TODO: Jetson 계산 시간 기록, 50 ms 보다 훨씬 작아야 함)
-- [ ] **LB 를 떼면 출발.** 상자에 닿을 것 같으면 즉시 LB → 터미널 B Ctrl+C
-- [ ] 상자 1개 통과 → LB → 멈춤. 처음 2~3회는 상자 하나씩
-- [ ] 관찰: 상자 옆 여유(눈대중 cm), 떨림(조향이 좌우로 흔들림, 소리), 감속 여부 → `session_log.md`
-- [ ] 조향 변화량 (#5): bag 에서 `/drive` 조향의 주기당 변화. fast 에서 한도(480 °/s)에 닿던 문제 확인용
-- [ ] 끝나면 터미널 B·C Ctrl+C
+- [ ] 로그 `max_speed=0.50`
+- [ ] **RB 를 누르면 출발, 떼면 정지.** 상자에 닿을 것 같으면 RB 떼기 (안 서면 LB + 스틱 중립)
+- [ ] 처음 2~3회는 상자 하나 통과 → RB 뗌. 그다음 상자 3개 연속
+- [ ] 관찰: 상자 옆 여유(눈대중 cm), 떨림, 감속 여부 → `session_log.md`
+- [ ] 끝나면 터미널 B·C Ctrl+C. 분석:
+  ```bash
+  python3 sim_tools/analyze_car_bag.py ~/bags/safe05_* --moving --out sim_tools/results/car1124_run
+  ```
+
+**통과 기준:** 상자마다 RB 개입 없이 통과, 눈대중 여유 ≥ 3 cm, 좌우 떨림 없음. 개입이 필요했으면 그 bag 이름과 상자 번호 기록.
 
 ---
 
 ## 끝나고
 
-- [ ] `docs/session_log.md` 에 회차 기록 (바꾼 값: VESC offset·포트, LiDAR IP·frame·방향, car_front/rear, 결과)
-- [ ] 바뀐 파일 커밋·push (`vesc_team1.yaml`, `lidar_tea.yaml`, `params.yaml`, 이 체크리스트의 TODO 해결분)
+- [ ] `docs/session_log.md` 에 회차 기록 (RB 번호, VESC offset·servo 한계·포트, LiDAR IP·frame·방향, 최대 조향각, car_front/rear, ③⑥⑦ 결과)
+- [ ] 바뀐 파일 커밋·push (main)
   ```bash
-  cd ~/f1tenth_ws/src/2026_AEL_Team1 && git add -A team1_bringup docs sim_tools/results && git commit -m "실차 1일차: <요약>" && git push
+  cd ~/f1tenth_ws/src/2026_AEL_Team1 && git add -A team1_bringup docs sim_tools/results && git commit -m "실차 11/24: <요약>" && git push
   ```
-- [ ] 이슈 #5 체크박스, #6 에 실제 드라이버 설정값(주파수·점 수·각도) 기록
-- [ ] bag 데스크탑으로 → `ros2 launch team1_bringup bag_replay_launch.py bag:=~/bags/safe05_0`
+- [ ] bag 을 데스크탑으로 → `ros2 launch team1_bringup bag_replay_launch.py bag:=~/bags/safe05_0`
 
 ### TODO 모음 (현장에서 확인)
 | 항목 | 지금 값 | 파일 |
 |---|---|---|
+| 데드맨 버튼 번호 (RB) | 5 | `config/params.yaml` deadman_gate.button |
 | LiDAR IP / 포트 | 192.168.0.11 / 8090 (TEA 공식 기본) | `config/lidar_tea.yaml` |
 | Jetson 이더넷 인터페이스·IP | eth0 / 192.168.0.100 (가정) | 0단계 nmcli |
 | LiDAR frame_id | laser_frame | `lidar_tea.yaml`, launch `laser_frame:=` |
 | LiDAR 방향 (reversion/inverted, yaw) | true / true / 0 | `lidar_tea.yaml`, launch `laser_yaw:=` |
 | LiDAR TF z | 0.13 (바닥 기준) | launch `laser_z:=` |
 | VESC 포트 | /dev/sensors/vesc (f1tenth 기본) | `config/vesc_team1.yaml` |
-| 조향 영점·게인, ERPM 게인 | f1tenth 기본 0.5304 / −1.2135 / 4614 (팀 캘리브레이션 값 확인) | `config/vesc_team1.yaml` |
-| 조이스틱 축·버튼 번호, device_id | axes[1] 속도, axes[2] 조향, LB=4, js0 | `config/joy_teleop_slow.yaml` |
+| 조향 영점·게인·servo 한계, ERPM 게인 | f1tenth 기본 0.5304 / −1.2135 / 4614 (팀 캘리브레이션 값 확인) | `config/vesc_team1.yaml` |
+| 최대 조향각 | 24° (실측 11/19, servo 한계 확인 전) | `params.yaml` max_steering_angle_deg |
+| 조이스틱 축·버튼 번호, device_id | axes[1] 속도, axes[2] 조향, LB=4, RB=5, js0 | `config/joy_teleop_slow.yaml`, params.yaml |
 | 차 앞·뒤 길이 | 0.446 / 0.122 (사양값 대칭 가정) | `config/params.yaml` vehicle |
 | ROS_DOMAIN_ID | 0 | 터미널 |
