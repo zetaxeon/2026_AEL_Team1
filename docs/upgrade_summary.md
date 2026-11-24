@@ -58,13 +58,33 @@
 | `pp_lookahead_max` | **1.5** | 2.25: 상자 2.0/6.0/2.0 cm, 전환 10 cm · 1.75: 2.0/6.0/4.0 cm, 22 cm | 1.5: 4.0/6.0/7.2 cm, 24.7 cm (여유가 가장 큼) |
 | `half_width` | 0.20 | 0.25: 0/5 (docs 7-2) | 너무 넓게 가리면 상자 옆 틈이 사라짐 |
 
-## 5. 남은 한계
+## 5. 참고한 기법과 출처
+
+코드는 복사하지 않았고 아이디어만 참고했다 (`core.py` 맨 위 설명). UNICORN 은 `~/ref/UNICORN` (HMCL-UNIST, 커밋 `8ce1ea5`, 해당 패키지 MIT) 에서 확인했다.
+
+| 기법 (단계) | 참고 출처 | 근거 | 우리가 다르게 한 점 |
+|---|---|---|---|
+| 적응형 끊김점 (5) | ForzaETH race_stack `perception/detect.py`, UNICORN `perception/src/detect.cpp` | core.py, docs 6장, session_log 11/19 | 원래는 상대 차를 찾으려고 점을 묶는 기준인데, 상자 모서리 검출에 씀. 기준 거리 `bp_ref` 기본 `near` (두 스택은 현재 점) |
+| λ 10°, σ 0.03 | UNICORN `opponent_tracker_params.yaml`, ForzaETH | params.yaml 주석 | 그대로 사용 |
+| 틈 가운데 조준 (6) | UNICORN `controller/ftg/ftg.py` | core.py | 틈 = 거리 ≥ 1.0 m + 실제 폭 ≥ 0.31 m (UNICORN: 트랙 폭 절반 이상 + 가장 긴 구간) |
+| 각도 단위 설정 (시야·평활화) | UNICORN `ftg.py` | core.py | 인덱스 하드코딩 금지 규칙과 같은 목적 |
+| disparity 확장 (5) | 원조 출처 기록 없음 (UNICORN `ftg.py` 에 같은 기법) | 기법 이름만 기록 | 끊김 판정은 적응형, 차 반폭 0.20 m 만큼 `np.fmin` 으로 덮음 (UNICORN: 고정 기준) |
+| pure pursuit 조향 (6) | 외부 출처 기록 없음 | 전환 직후 커브에서 최대로 꺾다 충돌한 원인 분석 (docs 4-2, `4783a15`) | 뒷축 기준(`lidar_offset_x` 0.29), lookahead ≤ 1.5 m |
+| 속도 제어 (7) | 외부 출처 기록 없음 (출발점 = 수업 템플릿 계단식) | 상자 옆 여유 2~6 cm (session_log 11/19) | 차 옆면~벽 거리 감속 추가 |
+| 조향 변화량 제한 (7) | 외부 출처 기록 없음 | 처음 기능 스위치에 포함 (`bf32b6c`) | UNICORN 은 지수 평활화 |
+| 전처리 (1~3) | 외부 출처 기록 없음 | 실차 TEA 무효 점 절반 정도가 0 (session_log 11/19) | 무효 점을 "모름"(NaN)으로 둠 (UNICORN: 최대 거리로 바꿈) |
+| 노이즈·지연·누락 평가 | 수업 3주차 sim-to-real (도메인 랜덤화) | session_log 11/19 | — |
+
+ForzaETH 코드는 `~/ref` 에 없어 11/19 작업 기록에만 근거가 있다. 기록에는 없지만 흔히 인용하는 원 출처(쓰기 전 원문 확인 필요):
+적응형 끊김점 — Borges & Aldon (2004, 2D range 직선 추출), pure pursuit — Coulter (1992, CMU 기술 보고서), disparity extender — F1TENTH 커뮤니티 (UNC 팀, 2019).
+
+## 6. 남은 한계
 
 - 시뮬 결과뿐이다. 카메라 구간은 대체 주행이고, 맵 치수는 공지 그림으로 어림한 값이다. 차 길이 0.568 m 는 제품 사양값(실측 아님)이다
 - 더 좁은 틈(`b0.5`, 통로 0.8 m)에서는 실패한다
 - 누락 패턴에 약하다. 30 % 연속 구멍(burst)이나 50 % 무작위 누락에서는 0/5 이다. 실차 bag 으로 패턴을 먼저 확인할 계획이다
 
-## 6. 영상·재현
+## 7. 영상·재현
 
 - `sim_tools/results/video/safe_demo.mp4` (66 s): gap_safe 단독. 카메라 구간(대체 주행) 5배속 → 모드 전환 → 상자 구간 클로즈업(목표점·LiDAR 점·상자별 최소 여유) → 30 % 누락 → 정리
 - `sim_tools/results/video/compare_baseline_vs_safe.mp4`: 이전에 만든 수업 원본과의 나란히 비교 영상 (참고용)
