@@ -87,6 +87,7 @@ ForzaETH 코드는 `~/ref` 에 없어 11/19 작업 기록에만 근거가 있다
 ## 7. 영상·재현
 
 - `sim_tools/results/video/safe_demo.mp4` (66 s): gap_safe 단독. 카메라 구간(대체 주행) 5배속 → 모드 전환 → 상자 구간 클로즈업(목표점·LiDAR 점·상자별 최소 여유) → 30 % 누락 → 정리
+- `sim_tools/results/video/safe_demo_short.mp4` (25 s, 7분 발표용): "카메라 구간 이후" 자막 1 s → 모드 전환 2.5 s → 커브 4배속 → 상자 구간 0.8배속(상자별 최소 여유) → 1 s 멈춤. 30 % 누락·정리 카드 없음 (`render --short`)
 - `sim_tools/results/video/compare_baseline_vs_safe.mp4`: 이전에 만든 수업 원본과의 나란히 비교 영상 (참고용)
 
 ```bash
