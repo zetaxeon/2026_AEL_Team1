@@ -77,7 +77,7 @@ class GapFollowConfig:
     lambda_deg: float = 10.0             # adaptive: 벽 입사각 기준 λ
     sigma: float = 0.03                  # [m] adaptive: 거리 노이즈 σ
     bp_ref: str = 'near'                 # adaptive 기준 거리: near=min(r_i, r_i+1) | current=r_i+1 (ForzaETH/UNICORN: 현재 점)
-    half_width: float = 0.20             # [m] 모서리를 먼 쪽으로 덮는 폭 (차폭/2 0.155 + 여유). 시뮬 b0.4 최소 여유 최대(4 cm)
+    half_width: float = 0.20             # [m] 모서리 확장 0.20m (차 반폭 0.155m + 여유 약 4.5cm), 먼 쪽으로 덮음. 시뮬 b0.4 최소 여유 최대(4 cm)
     car_width: float = 0.31              # [m] 실측 (11/19). 측면 거리 계산에 사용
 
     # ── 6 틈 선택 ──

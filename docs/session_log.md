@@ -81,3 +81,4 @@
 - 고친 점: 브랜치 main, 시험 명령을 `/drive` 직접 pub → `/drive_auto` + RB (deadman_gate 가 `/drive` 에 항상 발행해서 섞임), 단계별 통과 기준,
   ⑥ 정지 인식 시험 추가(`max_speed:=0.0` + RB 안 누름), ④ servo_min/max 가 최대 조향을 막는지 확인 항목
 - `docs/handoff_car_day.md`: 노트북 Claude Code 용 현재 상태·오늘 목적·판단 기준·하지 말 것
+- (같은 날 추가) 문구만 정리, 값 변경 없음: half_width 0.20 = "모서리 확장 0.20m (차 반폭 0.155m + 여유 약 4.5cm)". TEA 무효 점 "절반 정도" 는 11/16 정지 상태 관찰(수치·bag 없음) → "추정, 실측 전" 표시. 오늘 ②③ 이 첫 실측

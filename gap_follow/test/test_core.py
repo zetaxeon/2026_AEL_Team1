@@ -367,7 +367,7 @@ def test_box_on_right_wall_steers_left(g):
 
 
 def test_tea_half_zero_points_and_rear_blind():
-    """실차처럼 점 절반이 0 + 뒤 60° 사각이어도 0을 장애물로 보지 않고 직진."""
+    """실차 추정(점 절반이 0, 11/16 관찰·실측 전) + 뒤 60° 사각이어도 0을 장애물로 보지 않고 직진."""
     r, _, inc = make_scan(REAL, corridor(1.0), zero_frac=0.5)
     steer, speed, dbg = compute_drive(r, REAL['angle_min'], inc, GapFollowConfig())
     assert dbg['ok'] and abs(steer) < np.deg2rad(5) and speed > 0

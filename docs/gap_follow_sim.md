@@ -1,7 +1,7 @@
 # Gap follow 시뮬 평가 (구간2 LiDAR)
 
 > ⚠ **실차 사용 금지** (2026-11-22) — gap_safe(center + fixed + half_width 0.20 + pp_lookahead_max **1.5**)·gap_fast(같은 설정 + max_speed 1.5)는 **시뮬 결과만** 있음 (7-5).
-> 점 50 % 누락(실차 TEA 수준)·30 % burst 에서 0/5, bag 재생 확인 전.
+> 점 50 % 누락(실차 TEA 추정 수준, 실측 전)·30 % burst 에서 0/5, bag 재생 확인 전.
 > 차 길이는 제품 사양값 0.568 m(실측 아님), 뒷축→앞 0.446 은 앞뒤 대칭 가정 → **TODO: 앞쪽 실측 후 다시 확인.**
 
 > 작성: 2026-11-19, 브랜치 `brian/gap-follow`. 수치는 전부 시뮬(f1tenth_gym) 결과.
@@ -193,7 +193,7 @@ cd - && git worktree remove /tmp/pp-steer-v1
   `half_width` 0.15/0.20/0.25, `target_mode` furthest/center/**balanced**, `bp_ref` near/current,
   **`gap_threshold_mode` fixed/relative**
 - **E3 강건성 (도메인 랜덤화)** (gap_safe, b0.4, 5회, 하나만 바꿈): 거리 노이즈 σ 0 / 0.02 / 0.05 m (`--range-noise`),
-  점 누락 0 / 30 / 50 % (`--dropout`, 누락 점은 0. 실측 유효 점이 절반 정도), 조향 명령 지연 0 / 50 / 100 ms (`--delay`).
+  점 누락 0 / 30 / 50 % (`--dropout`, 누락 점은 0. 유효 점 절반 정도는 11/16 정지 상태 관찰 — 추정, 실측 전), 조향 명령 지연 0 / 50 / 100 ms (`--delay`).
   pp_steer 는 improved 기본값에서 ON
 - **최종**: gap_safe, gap_fast 각각 3바퀴 × 5회
 - **실측 bag 재생**: bag 생기면. `ros2 launch team1_bringup bag_replay_launch.py bag:=<bag 디렉터리>`
@@ -254,7 +254,7 @@ relative(ratio 0.5, 직선에서 기준 2.5 m) 점검 — 각 칸 center / balan
 4. 카메라→LiDAR 전환 직후 커브 입구: 안쪽 벽 접선 방향 목표 + pp_steer 로 조향이 작게 나오는 장면
 5. 직선 통로: 옆 벽에 노란 구가 없음 (adaptive 끊김점이 벽면을 모서리로 안 잡음)
 6. `disparity_mode fixed` 로 바꿨을 때 먼 벽면에 생기는 가짜 모서리 (adaptive 와 비교)
-7. 실차 bag 재생: 점 절반이 0 인 /scan(흰색) vs 보간된 scan_pre(초록)
+7. 실차 bag 재생: 무효 점(0)이 섞인 /scan(흰색) vs 보간된 scan_pre(초록)
 8. 틈 후보 없음(빨간 화살표) 장면이 나오면 — b0.5 상자 옆
 
 ## 7. improved 실험 결과 (2026-11-19, 1회 = 1바퀴, 조건당 5회, b0.4 기준)

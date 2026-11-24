@@ -90,7 +90,7 @@ gap_follow:
     lambda_deg: 10.0               # adaptive (ForzaETH·UNICORN 값)
     sigma: 0.03
     bp_ref: "near"                 # near = min(r_i, r_i+1) | current = r_i+1 (ForzaETH·UNICORN)
-    half_width: 0.20               # [m] 차폭/2 0.155 + 여유. 실험 4: 0.15/0.20/0.25 중 최소 여유 최대
+    half_width: 0.20               # [m] 모서리 확장 0.20m (차 반폭 0.155m + 여유 약 4.5cm). 실험 4: 0.15/0.20/0.25 중 최소 여유 최대
     car_width: 0.31                # [m] 실측 (11/19)
 
     # ── 6 틈 선택 ──

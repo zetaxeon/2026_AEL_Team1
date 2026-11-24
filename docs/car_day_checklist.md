@@ -124,7 +124,7 @@ python3 ~/f1tenth_ws/src/2026_AEL_Team1/sim_tools/scan_probe.py --near 0.35
       좌우 반대면 `lidar_tea.yaml` `reversion`/`inverted`, 앞뒤 반대면 launch `laser_yaw:=3.14159` (TODO)
 - [ ] **차체 점**: 차 주변 35 cm 안을 비우고 `0.35 m 안 점` 확인. **`±135° 안!` 이 뜨면 안 됨**
       (뜨면 그 각도의 부품 위치를 옮기거나 `scan_half_fov_deg` 를 줄임 — gap_follow·mode_manager 가 그 점을 벽으로 봄)
-- [ ] 유효 비율 기록 (이전 측정 약 0.5) → `session_log.md`
+- [ ] 유효 비율 기록 (11/16 정지 상태 관찰 약 0.5 — 추정, 실측 전. 오늘이 첫 실측) → `session_log.md`
 
 RViz (Jetson 모니터 또는 같은 ROS_DOMAIN_ID 노트북, **일반 터미널**):
 ```bash
