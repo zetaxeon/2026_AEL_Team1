@@ -5,6 +5,7 @@
   python3 sim_tools/make_safe_demo.py record
   # 2) 영상 (matplotlib 때문에 python3 -I)
   python3 -I sim_tools/make_safe_demo.py render
+  python3 -I sim_tools/make_safe_demo.py render --short     # 발표용 25 s 안팎 → safe_demo_short.mp4
 
 주행 = eval_gap_follow.run_once 그대로 (맵 track_w1.0_b0.4, seed 0, 1바퀴):
   normal  : 누락 없음
@@ -130,7 +131,7 @@ def render(a):
     tstar, = ax.plot([], [], marker='*', ms=30, color='#ff3df5', mec='white', mew=1.2, zorder=8)
     clr_line, = ax.plot([], [], color='#ffef5a', lw=2, zorder=9)
     box_lbl = [ax.text(*bp.mean(0), '', ha='center', va='center', color='white', fontsize=15, weight='bold',
-                       zorder=12, bbox=dict(fc='#b35c00', ec='white', alpha=0.9, pad=4)) for bp in boxes]
+                       zorder=12, clip_on=True, bbox=dict(fc='#b35c00', ec='white', alpha=0.9, pad=4)) for bp in boxes]
     tag = ax.text(0.012, 0.975, '', transform=ax.transAxes, va='top', color='white', fontsize=17, weight='bold',
                   bbox=dict(fc=BLUE, ec='none', alpha=0.9, pad=5), zorder=15)
     SX = 0.795
@@ -258,7 +259,7 @@ def render(a):
         return r
 
     fps = 30
-    path = os.path.join(OUT, 'safe_demo.mp4')
+    path = os.path.join(OUT, 'safe_demo_short.mp4' if a.short else 'safe_demo.mp4')
     proc = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba',
                              '-s', f'{W}x{H}', '-r', str(fps), '-i', '-', '-c:v', 'libx264', '-pix_fmt',
                              'yuv420p', '-crf', '20', '-preset', 'medium', '-movflags', '+faststart', path],
@@ -289,6 +290,36 @@ def render(a):
                 return r['t']
         return data[name]['rec'][-1]['t']
 
+    def render_short(play, draw, emit, card, t_at_s, LABEL, target_sec):
+        """발표용 짧은 버전 (~target_sec 초): 카메라 구간 생략(자막 1초) → 모드 전환 2.5초 → 커브 빠르게
+        → 상자 구간 클로즈업(배속은 전체 길이에 맞춰 0.6~1.2) → 1초 멈춤. 30 % 누락·정리 카드 없음."""
+        nm = 'normal'
+        rec = data[nm]['rec']
+        t_hand = next(r['t'] for r in rec if r['use_gap'])
+        t_box0 = t_at_s(nm, 12.6, t_hand)
+        t_box1 = t_at_s(nm, 23.6, t_box0)
+        cap = '구간2 LiDAR 상자 회피 — gap_safe (f1tenth_gym 시뮬, 실차 아님)'
+        state.clear(); state['j0'] = int(np.searchsorted([r['t'] for r in rec], t_hand))
+        card('', '', ['카메라 구간 이후'], 1.0, size=34)
+        # 모드 전환 2.5 초: 1.5 초 멈춤 + 1 초 진행
+        banner.set_text('모드 전환: 카메라 → LiDAR')
+        banner.set_visible(True)
+        draw(nm, t_hand, 5.5, False, LABEL, '')
+        ttl.set_text(cap), sub.set_text(f'mode_manager: 좌우 벽 0.8 m 안 5스캔 연속 (s = {data[nm]["row"]["handover_s"]} m)')
+        foot.set_text('맵 track_w1.0_b0.4 · sim_tools/make_safe_demo.py --short')
+        emit(int(1.5 * fps))
+        play(nm, t_hand, t_hand + 1.0, 1.0, 5.5, 5.5, cap, sub.get_text(), False, LABEL)
+        banner.set_visible(False)
+        curve_speed = 4.0
+        curve_sec = (t_box0 - t_hand - 1.0) / curve_speed
+        play(nm, t_hand + 1.0, t_box0, curve_speed, 5.5, 4.2, cap, f'커브 ×{curve_speed:.0f} 배속', False, LABEL)
+        hold = 1.0
+        box_sec = target_sec - 1.0 - 2.5 - curve_sec - hold
+        speed = float(np.clip((t_box1 - t_box0) / max(box_sec, 1.0), 0.6, 1.2))
+        play(nm, t_box0, t_box1, speed, 4.2, 4.2, cap,
+             f'상자 구간 ×{speed:.1f} 배속 — 상자 1 바깥 벽 / 상자 2 안쪽 벽 / 상자 3 커브 안쪽 벽', True, LABEL)
+        emit(int(hold * fps))
+
     def play(name, t0, t1, speed, view0, view1, cap, note, show_clear, label, mode_note=''):
         ttl.set_text(cap), sub.set_text(note)
         foot.set_text('f1tenth_gym 시뮬 결과 (실차 아님) · 맵 track_w1.0_b0.4 · sim_tools/make_safe_demo.py')
@@ -299,6 +330,12 @@ def render(a):
             emit()
 
     LABEL = '우리 방식 gap_safe  (pp_lookahead_max 1.5, 최고 1.0 m/s)'
+    if a.short:
+        render_short(play, draw, emit, card, t_at_s, LABEL, a.target_sec)
+        proc.stdin.close()
+        proc.wait()
+        print('→', path, f'{nframes[0] / fps:.1f} s')
+        return
     card('구간2 LiDAR 상자 회피 — gap_safe', 'f1tenth_gym 시뮬 · 맵 track_w1.0_b0.4 (통로 1.0 m, 상자 3개, 상자 옆 틈 0.60 m)',
          ['초록 점 = LiDAR 스캔      ★ 분홍 = gap follow 목표점      주황 = 상자',
           '노란 선 = 차 외곽 ↔ 가장 가까운 벽 (여유)',
@@ -358,6 +395,8 @@ def main():
     ap.add_argument('cmd', choices=['record', 'render'])
     ap.add_argument('--seed', type=int, default=0, help='출발 자세 seed (= eval 의 run 번호)')
     ap.add_argument('--stats', default=None, help="정리 카드 수치 줄 ('|' 로 구분)")
+    ap.add_argument('--short', action='store_true', help='발표용 짧은 버전 → safe_demo_short.mp4')
+    ap.add_argument('--target-sec', type=float, default=25.0, help='--short 목표 길이 [s]')
     a = ap.parse_args()
     record(a) if a.cmd == 'record' else render(a)
 
