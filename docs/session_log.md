@@ -70,3 +70,6 @@
 - 30 % 무작위 누락 3바퀴 × 5 (`safe_drop0.3.csv`): 5/5, LiDAR 구간 15회 통과, 상자 4.0/6.0/6.3 cm
 - `upgrade_summary.md` 는 ablation 중심으로 다시 씀, 카메라 구간 = 시뮬 대체 주행(중심선 pure pursuit) 명시
 - docs 7-3: balanced·relative 를 지금 코드 기준(세 번째 상자 0/5)으로 고침
+- (같은 날 추가) baseline 출처 확인: bf32b6c 의 `algorithm: baseline` 은 수업 레포 `2026_lecture_ailab_wall_gap_follow` 의 학생용 템플릿
+  `reactive_node.py`(빈칸 64곳, ~/sim_ws/src 에 clone)를 주석대로 채워 재구현한 것. 같은 스캔 4111개에서 조향·속도 일치
+  (`sim_tools/check_baseline_template.py`). 다른 점: 빈칸 해석 2곳, 유효 점 없을 때 정지, max_speed 상한. upgrade_summary 에 "수업 흐름을 재구현한 기준선" 명시

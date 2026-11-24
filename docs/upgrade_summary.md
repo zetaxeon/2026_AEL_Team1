@@ -1,6 +1,15 @@
 # 구간2 LiDAR: 수업 방식에서 바꾼 것 (Proposal 요약)
 
-- 우리 방식 = `gap_safe.yaml` (`pp_lookahead_max` 1.5, 최고 1.0 m/s). 수업 방식 = AILAB reactive_node (docs/gap_follow_sim.md 1장)
+- 우리 방식 = `gap_safe.yaml` (`pp_lookahead_max` 1.5, 최고 1.0 m/s)
+- 수업 방식 = **수업 흐름을 재구현한 기준선** (`algorithm: baseline`). 원본은 수업 실습 레포
+  `ailab-hanyang/2026_lecture_ailab_wall_gap_follow` 의 `gap_follow/reactive_node.py` 로, **빈칸(`____`) 64곳이 있는 학생용 템플릿**이다.
+  강의자가 준 완성 코드가 아니라, 우리가 주석대로 빈칸을 채워 `core.py` 에 다시 짠 것이다. 다른 점:
+  - 빈칸 해석 두 곳: 버블 끝 = 가장 가까운 점 + k + 1 (좌우 대칭), 두 번째 속도 조건(정면 < 2.5 m 또는 조향 > 20°) = 급코너 속도
+  - 유효한 점이 없어 틈이 없을 때: 템플릿은 0번 빔(오른쪽 −90°, 조향은 −24° 로 잘림) 방향으로 감 → 우리는 정지 (안전용)
+  - `max_speed` 상한을 항상 적용한다 (시뮬 1.5 = 수업 직선 속도라 결과 차이 없음)
+  - 검증: 빈칸을 주석대로 채운 템플릿과 `compute_drive_baseline` 에 같은 스캔 4111개(시뮬 기록 1111 + 무작위 0·inf·nan 섞은 3000)를
+    넣은 결과, 조향·속도가 모두 같았다. 다른 경우는 유효 점이 없는 스캔뿐이다 (`sim_tools/check_baseline_template.py`)
+  - 평가 조건: 시뮬 평가는 제어 20 Hz(실차 TEA 주기)다. 수업 노드는 `/scan` 이 들어올 때마다 돈다
 - 조건: f1tenth_gym 시뮬, 맵 `track_w1.0_b0.4` (통로 1.0 m, 상자 3개, 상자 옆 틈 0.60 m = 차폭 + 0.29 m), 출발 자세 랜덤 5회
 - **카메라 구간은 시뮬에서 대체 주행**이다. lane_follow(카메라 차선)를 쓰지 않고, 평가 스크립트가 통로 중심선 위 1.0 m 앞 점을
   pure pursuit 로 따라간다(1.0 m/s, 맵의 실제 중심선 사용). 따라서 아래 수치는 **LiDAR 구간(gap follow)** 만 평가한 것이다.
