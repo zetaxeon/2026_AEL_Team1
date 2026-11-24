@@ -81,7 +81,14 @@
 - 고친 점: 브랜치 main, 시험 명령을 `/drive` 직접 pub → `/drive_auto` + RB (deadman_gate 가 `/drive` 에 항상 발행해서 섞임), 단계별 통과 기준,
   ⑥ 정지 인식 시험 추가(`max_speed:=0.0` + RB 안 누름), ④ servo_min/max 가 최대 조향을 막는지 확인 항목
 - `docs/handoff_car_day.md`: 노트북 Claude Code 용 현재 상태·오늘 목적·판단 기준·하지 말 것
-- (같은 날 추가) 문구만 정리, 값 변경 없음: half_width 0.20 = "모서리 확장 0.20m (차 반폭 0.155m + 여유 약 4.5cm)". TEA 무효 점 "절반 정도" 는 11/16 정지 상태 관찰(수치·bag 없음) → "추정, 실측 전" 표시. 오늘 ②③ 이 첫 실측
+- (같은 날 추가) 문구만 정리, 값 변경 없음: half_width 0.20 = "모서리 확장 0.20m (차 반폭 0.155m + 여유 약 4.5cm)". TEA 무효 점 "절반 정도" 는 11/19 정지 상태 관찰(수치·bag 없음) → "추정, 실측 전" 표시. 오늘 ②③ 이 첫 실측
 - (같은 날 추가) deadman 안전: `deadman_gate.joy_timeout` 0.5 → **0.3 s** (joy autorepeat 20 Hz = 6개분 여유). cmd_timeout 0.3 그대로.
   ackermann_mux 는 입력이 끊기면 0 을 보내지 않고 전달만 멈춤(f1tenth 기본 timeout 0.2 s 예상, 실차에서 확인) → deadman_gate 가 죽으면 VESC 자체 타임아웃에 달림.
   체크리스트 ① 에 끊김·노드 죽음 시험 a~d (pub kill / 수신기 분리 / 패드 전원만 끔 / deadman_gate kill) 추가
+
+### 실차 준비 — 2026-11-25 (노트북 점검, 날짜 정정)
+- 파라미터 변경 없음. 실차 테스트 11/25, Proposal 11/26
+- 날짜 정정: TEA 무효 점 근거 "11/16" → **11/19** (Jetson `/scan`, scan_view.py: 1515점, 20 Hz, 정지 상태에서 약 절반이 0). 위의 기록 포함 전부 고침.
+  비율은 눈대중 — 구멍 패턴은 아직 실측 전, Jetson `~/bags/e0_room_static` 이 있으면 그것부터 분석
+- 노트북(WSL2): bag 분석 도구 정상(합성 bag), 토픽은 NAT 로 안 보인다고 보고 ssh 로 진행 → `docs/laptop_ssh_workflow.md`
+- 체크리스트 0: Jetson 브랜치 main 확인, 수업 레포 `COLCON_IGNORE` 확인 추가 (이름 겹침 빌드 실패), 결과 폴더 이름 car1124 → car1125

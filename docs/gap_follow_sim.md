@@ -193,7 +193,7 @@ cd - && git worktree remove /tmp/pp-steer-v1
   `half_width` 0.15/0.20/0.25, `target_mode` furthest/center/**balanced**, `bp_ref` near/current,
   **`gap_threshold_mode` fixed/relative**
 - **E3 강건성 (도메인 랜덤화)** (gap_safe, b0.4, 5회, 하나만 바꿈): 거리 노이즈 σ 0 / 0.02 / 0.05 m (`--range-noise`),
-  점 누락 0 / 30 / 50 % (`--dropout`, 누락 점은 0. 유효 점 절반 정도는 11/16 정지 상태 관찰 — 추정, 실측 전), 조향 명령 지연 0 / 50 / 100 ms (`--delay`).
+  점 누락 0 / 30 / 50 % (`--dropout`, 누락 점은 0. 유효 점 절반 정도는 11/19 정지 상태 관찰 — 추정, 실측 전), 조향 명령 지연 0 / 50 / 100 ms (`--delay`).
   pp_steer 는 improved 기본값에서 ON
 - **최종**: gap_safe, gap_fast 각각 3바퀴 × 5회
 - **실측 bag 재생**: bag 생기면. `ros2 launch team1_bringup bag_replay_launch.py bag:=<bag 디렉터리>`

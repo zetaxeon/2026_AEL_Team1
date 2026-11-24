@@ -1,4 +1,4 @@
-# 실차 테스트 인계 (2026-11-24, 노트북 Claude Code 용)
+# 실차 테스트 인계 (실차 테스트 2026-11-25, 노트북 Claude Code 용)
 
 이 문서를 먼저 읽고, 진행 절차는 `docs/car_day_checklist.md`(①~⑦)를 따른다. 규칙은 `CLAUDE.md` 그대로 적용된다
 (main 에서 작업, 작업 단위 커밋, 파라미터를 바꾸면 `docs/session_log.md` 에 기록, 시스템 패키지 변경 전 사람에게 확인).
@@ -48,7 +48,7 @@
 
 ## 5. 결과 남기는 곳
 
-- `docs/session_log.md` 에 "실차 — 2026-11-24" 항목: 바꾼 값(이전 → 이후), ①~⑦ 결과, 판단
-- 분석 결과 csv: `sim_tools/results/holes_duct_*.csv`, `car1124*/summary.csv` (bag 자체는 커밋 안 함 — `.gitignore`)
+- `docs/session_log.md` 에 "실차 — 2026-11-25" 항목: 바꾼 값(이전 → 이후), ①~⑦ 결과, 판단
+- 분석 결과 csv: `sim_tools/results/holes_duct_*.csv`, `car1125*/summary.csv` (bag 자체는 커밋 안 함 — `.gitignore`)
 - 하드웨어 값: `vesc_team1.yaml`, `lidar_tea.yaml`, `params.yaml`(`deadman_gate.button`, `vehicle`, `max_steering_angle_deg`), `car_day_checklist.md` TODO 표
 - 커밋은 작업 단위로 나눠 main 에 push. 돌아와서 데스크탑에서: ③ 패턴으로 `eval_gap_follow.py --dropout-mode` 재평가, ⑤ 길이로 재평가, bag 재생
