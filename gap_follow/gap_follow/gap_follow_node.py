@@ -70,7 +70,7 @@ class GapFollow(Node):
     def _log_cfg(self, head):
         c = self.cfg
         if c.algorithm == 'baseline':
-            body = 'algorithm=baseline (수업 원본, 토글 무시)'
+            body = 'algorithm=baseline (수업 흐름 재구현 기준선, 토글 무시)'
         else:
             body = (f'algorithm=improved preprocess={c.use_preprocess} disparity={c.use_disparity}'
                     f'({c.disparity_mode},{c.bp_ref},hw={c.half_width}) pp={c.use_pp_steer} '

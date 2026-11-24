@@ -7,9 +7,12 @@
 > 작성: 2026-11-19, 브랜치 `brian/gap-follow`. 수치는 전부 시뮬(f1tenth_gym) 결과.
 > 차 크기: 처음엔 0.58×0.31 m(f1tenth_gym 기본값)로 평가. 11/19 에 폭 0.31·휠베이스 0.33 실측, 11/22 에 길이 0.568(사양값) 반영 (7-2, 7-5).
 
-## 1. 기준선 = 수업 템플릿 방식
+## 1. 기준선 = 수업 흐름을 재구현한 기준선 (수업 학생용 템플릿 기반)
 
-`algorithm: baseline` (`core.compute_drive_baseline`) = 수업 `reactive_node.py` 원본(전처리 → 버블 → 최대 gap → 목표점 → 조향/속도).
+`algorithm: baseline` (`core.compute_drive_baseline`) = 수업 흐름을 재구현한 기준선(수업 학생용 템플릿 기반). 흐름: 전처리 → 버블 → 최대 gap → 목표점 → 조향/속도.
+원본은 수업 실습 레포 `ailab-hanyang/2026_lecture_ailab_wall_gap_follow` 의 `gap_follow/reactive_node.py` 인데, 빈칸(`____`) 64곳이 있는 **학생용 템플릿**이라
+주석대로 빈칸을 채워 다시 짰다(완성 코드가 아님). 같은 스캔 4111개에서 템플릿과 조향·속도가 같음 (`sim_tools/check_baseline_template.py`).
+다른 점: 빈칸 해석(버블 끝 +1, 두 번째 속도 조건 = 급코너), 유효 점 없으면 정지, `max_speed` 상한 — 아래 표, docs/upgrade_summary.md
 토글은 무시된다. 시뮬 기준선 설정 파일: `team1_bringup/config/sim_baseline.yaml`.
 (4장 결과는 `pp-steer-v1` 태그 시점 구현 — 토글이 수업 흐름 위에 붙던 방식. 지금 improved 흐름은 6장)
 

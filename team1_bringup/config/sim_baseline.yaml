@@ -1,4 +1,6 @@
-# 시뮬 기준선 = 수업(ailab reactive_node) 원본. params.yaml 위에 덮어씀. 토글은 무시됨.
+# 시뮬 기준선 = 수업 흐름을 재구현한 기준선(수업 학생용 템플릿 기반).
+#   원본 = 수업 레포 2026_lecture_ailab_wall_gap_follow 의 reactive_node.py(빈칸 64곳) — docs/gap_follow_sim.md 1장
+# params.yaml 위에 덮어씀. 토글은 무시됨.
 #   ros2 launch team1_bringup sim_track_launch.py overrides:=<이 파일>
 #   python3 sim_tools/eval_gap_follow.py --overrides team1_bringup/config/sim_baseline.yaml
 gap_follow:

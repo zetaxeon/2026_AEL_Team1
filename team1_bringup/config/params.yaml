@@ -48,7 +48,7 @@ lane_follow:
     debug_image: true
 
 # 구간2 LiDAR Follow the Gap (gap_follow/gap_follow/core.py) — gap_safe 기준 (대회 1차 시도)
-#   algorithm: baseline = 수업 원본(토글 무시), improved = 1~7단계
+#   algorithm: baseline = 수업 흐름 재구현 기준선(학생용 템플릿 기반, 토글 무시), improved = 1~7단계
 #   프리셋: gap_safe.yaml(완주용) / gap_fast.yaml(랩타임용), 시뮬 기준선 sim_baseline.yaml
 # 실수 파라미터는 반드시 소수점 표기 (1 이 아니라 1.0) — ROS 파라미터 타입 검사.
 # 실행 중 변경: ros2 param set /gap_follow target_mode balanced  (또는 rqt_reconfigure)
@@ -68,7 +68,7 @@ gap_follow:
     use_steer_rate_limit: true     # 7: 조향 변화량 제한
     use_speed_control: true        # 7: 조향·정면·측면 거리 연속 감속. false = 수업 계단식
 
-    # ── baseline (수업 원본) ──
+    # ── baseline (수업 흐름 재구현 기준선, 학생용 템플릿 기반) ──
     baseline_fov_deg: 180.0
     baseline_max_range: 10.0
     smoothing_window: 5

@@ -1,7 +1,7 @@
 """Follow the Gap 계산부 — ROS 의존성 없는 순수 함수 (pytest 대상).
 
 algorithm
-  baseline : 수업(ailab reactive_node.py) 원본. 이동평균 → 가장 가까운 점 버블 → 최대 gap(점 개수)
+  baseline : 수업 흐름을 재구현한 기준선(수업 학생용 템플릿 기반), ailab reactive_node.py 빈칸을 채움. 이동평균 → 가장 가까운 점 버블 → 최대 gap(점 개수)
              → 가장 먼 점, 조향 = 목표 각도, 계단식 속도. 아래 토글은 전부 무시(꺼진 상태로 고정).
   improved : 1~7단계 (scan 한 장마다, 단계마다 별도 함수)
     1 값 정리       sanitize            0·min_valid 미만 → NaN(모름), inf·max_range 이상 → max_range(빈 공간)
@@ -208,7 +208,7 @@ def _runs(mask):
     return np.flatnonzero(t == 1), np.flatnonzero(t == -1)
 
 
-# ───────────────────────── baseline (수업 원본) ─────────────────────────
+# ───────────────────────── baseline (수업 흐름 재구현 기준선) ─────────────────────────
 
 def preprocess_baseline(ranges, max_range, window):
     """수업 방식: nan/-inf/음수 → 0(주행 불가), +inf → max, clip, 이동평균(same)."""
@@ -265,7 +265,7 @@ def find_best_point(start, end, ranges, center_ties=False, tie_tol=1e-6):
 
 
 def compute_drive_baseline(ranges, angle_min, angle_increment, cfg):
-    """수업 원본 한 주기. 토글·pp_steer 는 보지 않는다."""
+    """수업 흐름 재구현 기준선 한 주기 (학생용 템플릿 기반). 토글·pp_steer 는 보지 않는다."""
     ranges = np.asarray(ranges, dtype=float)
     n = ranges.size
     dbg = {'valid_ratio': 1.0, 'ok': False}
