@@ -1,4 +1,4 @@
-# 실차 체크리스트 (혼자 진행용, 11/24 순서)
+# 실차 체크리스트 (혼자 진행용, 실차 테스트 11/25)
 
 > 브랜치 **main**. 노트북 Claude Code 에 넘길 상황 설명은 `docs/handoff_car_day.md`.
 > 순서: 0 준비 → **① 바퀴 띄우고 deadman** → **② LiDAR /scan·차체 점** → **③ bag 녹화 + 누락 패턴 (가장 중요)**
@@ -31,12 +31,30 @@ export ROS_DOMAIN_ID=0        # TODO 현장: 노트북으로 RViz 볼 거면 노
 T=~/f1tenth_ws/src/2026_AEL_Team1/team1_bringup/config
 ```
 
-코드 받기·빌드 (**main**, brian/* 브랜치는 지움):
+코드 받기 (**main**, brian/* 브랜치는 지움):
 ```bash
-cd ~/f1tenth_ws/src/2026_AEL_Team1 && git fetch && git checkout main && git pull
+cd ~/f1tenth_ws/src/2026_AEL_Team1 && git status -sb      # 지금 브랜치·안 커밋한 수정 확인
+git fetch && git checkout main && git pull               # brian/gap-follow 면 반드시. main 이어도 실행
+git log -1 --oneline                                     # GitHub main 최신 커밋과 같은지
+```
+- [ ] 브랜치가 `main`. 안 커밋한 수정 때문에 checkout·pull 이 막히면 지우지 말고 `git diff` 로 보고 `git stash` 후 다시 (VESC·LiDAR 현장 값일 수 있음)
+
+수업 레포와 패키지 이름 겹침 확인 (수업 레포에도 `gap_follow` 가 있음 → colcon 이 `Duplicate package names` 로 빌드 실패):
+```bash
+cd ~/f1tenth_ws && L=src/2026_lecture_ailab_wall_gap_follow
+if [ -d $L ]; then ls $L/COLCON_IGNORE; else echo "수업 레포 없음 (OK)"; fi
+[ -d $L ] && touch $L/COLCON_IGNORE                      # COLCON_IGNORE 가 없을 때만. 수업 레포는 빌드에서 빠짐 (파일만 지우면 되돌아감)
+colcon list --names-only --base-paths src | sort | uniq -d   # 아무것도 안 나와야 함
+```
+- [ ] 수업 레포가 있으면 `COLCON_IGNORE` 있음, 겹치는 이름 없음
+
+빌드:
+```bash
 cd ~/f1tenth_ws && colcon build --symlink-install --packages-select gap_follow mode_manager lane_follow team1_bringup
 source ~/f1tenth_ws/install/setup.bash
 ros2 pkg executables team1_bringup        # deadman_gate 가 보여야 함
+ros2 pkg executables gap_follow           # gap_follow_node 가 보여야 함 (reactive_node 만 보이면 수업 패키지)
+ros2 pkg prefix gap_follow                # ~/f1tenth_ws/install/gap_follow 여야 함. 아니면 ~/.bashrc 의 수업 레포 source 확인
 ```
 
 필요한 패키지:
@@ -146,7 +164,7 @@ python3 ~/f1tenth_ws/src/2026_AEL_Team1/sim_tools/scan_probe.py --near 0.35
       좌우 반대면 `lidar_tea.yaml` `reversion`/`inverted`, 앞뒤 반대면 launch `laser_yaw:=3.14159` (TODO)
 - [ ] **차체 점**: 차 주변 35 cm 안을 비우고 `0.35 m 안 점` 확인. **`±135° 안!` 이 뜨면 안 됨**
       (뜨면 그 각도의 부품 위치를 옮기거나 `scan_half_fov_deg` 를 줄임 — gap_follow·mode_manager 가 그 점을 벽으로 봄)
-- [ ] 유효 비율 기록 (11/16 정지 상태 관찰 약 0.5 — 추정, 실측 전. 오늘이 첫 실측) → `session_log.md`
+- [ ] 유효 비율 기록 (11/19 정지 상태 관찰 약 0.5, scan_view.py 로 1515점·20 Hz — 비율은 추정, 실측 전. 오늘 bag 으로 첫 실측) → `session_log.md`
 
 RViz (Jetson 모니터 또는 같은 ROS_DOMAIN_ID 노트북, **일반 터미널**):
 ```bash
@@ -174,7 +192,7 @@ ros2 bag record -o duct_0 /scan /tf /tf_static /odom /joy /teleop /drive /ackerm
 ```bash
 cd ~/f1tenth_ws/src/2026_AEL_Team1
 python3 sim_tools/scan_holes.py ~/bags/duct_0 --fov 120 --out sim_tools/results/holes_duct_0.csv
-python3 sim_tools/analyze_car_bag.py ~/bags/duct_0 --out sim_tools/results/car1124
+python3 sim_tools/analyze_car_bag.py ~/bags/duct_0 --out sim_tools/results/car1125
 ```
 - [ ] 기록: 유효 비율, 구멍 길이 히스토그램·평균·최대, **`max_fill_gap=5` 가 덮는 누락 점 비율**, 인덱스별 누락 빈도(1.0 근처 = grid)
 - [ ] bag 을 USB/노트북으로 복사
@@ -245,7 +263,7 @@ cd ~/bags && timeout 5 ros2 bag record -o box_d1.0 /scan /gap/scan_pre /gap/scan
 ```
 분석:
 ```bash
-cd ~/f1tenth_ws/src/2026_AEL_Team1 && python3 sim_tools/analyze_car_bag.py ~/bags/box_d* --out sim_tools/results/car1124_box
+cd ~/f1tenth_ws/src/2026_AEL_Team1 && python3 sim_tools/analyze_car_bag.py ~/bags/box_d* --out sim_tools/results/car1125_box
 ```
 - [ ] bag 마다 summary 의 `front_median`(앞 장애물 거리) · `alpha_median`(목표 각도, + = 왼쪽) 를 표로 → `session_log.md`
 - [ ] 상자 모서리에 노란 구(`/gap/breakpoints`)가 찍히는지 (RViz)
@@ -276,7 +294,7 @@ ros2 run gap_follow gap_follow_node --ros-args \
 - [ ] 관찰: 상자 옆 여유(눈대중 cm), 떨림, 감속 여부 → `session_log.md`
 - [ ] 끝나면 터미널 B·C Ctrl+C. 분석:
   ```bash
-  python3 sim_tools/analyze_car_bag.py ~/bags/safe05_* --moving --out sim_tools/results/car1124_run
+  python3 sim_tools/analyze_car_bag.py ~/bags/safe05_* --moving --out sim_tools/results/car1125_run
   ```
 
 **통과 기준:** 상자마다 RB 개입 없이 통과, 눈대중 여유 ≥ 3 cm, 좌우 떨림 없음. 개입이 필요했으면 그 bag 이름과 상자 번호 기록.
@@ -288,7 +306,7 @@ ros2 run gap_follow gap_follow_node --ros-args \
 - [ ] `docs/session_log.md` 에 회차 기록 (RB 번호, VESC offset·servo 한계·포트, LiDAR IP·frame·방향, 최대 조향각, car_front/rear, ③⑥⑦ 결과)
 - [ ] 바뀐 파일 커밋·push (main)
   ```bash
-  cd ~/f1tenth_ws/src/2026_AEL_Team1 && git add -A team1_bringup docs sim_tools/results && git commit -m "실차 11/24: <요약>" && git push
+  cd ~/f1tenth_ws/src/2026_AEL_Team1 && git add -A team1_bringup docs sim_tools/results && git commit -m "실차 11/25: <요약>" && git push
   ```
 - [ ] bag 을 데스크탑으로 → `ros2 launch team1_bringup bag_replay_launch.py bag:=~/bags/safe05_0`
 
