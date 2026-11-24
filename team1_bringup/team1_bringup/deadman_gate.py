@@ -26,7 +26,7 @@ class DeadmanGate(Node):
         p('button', 5)              # RB (Logitech F710/XBOX 배치 기준). TODO 현장: `ros2 topic echo /joy --field buttons`
         p('in_topic', '/drive_auto')
         p('out_topic', '/drive')
-        p('joy_timeout', 0.5)       # [s] joy_teleop autorepeat 20 Hz 라 누르고 있으면 계속 옴
+        p('joy_timeout', 0.3)       # [s] joy autorepeat 20 Hz 라 누르고 있으면 계속 옴 (6개분 여유)
         p('cmd_timeout', 0.3)       # [s]
         p('rate', 50.0)             # [Hz]
         g = lambda n: self.get_parameter(n).value

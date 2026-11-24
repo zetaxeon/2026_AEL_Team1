@@ -10,7 +10,7 @@ def button_pressed(buttons, index):
     return 0 <= index < len(buttons) and int(buttons[index]) == 1
 
 
-def decide(now, joy_time, pressed, cmd_time, joy_timeout=0.5, cmd_timeout=0.3):
+def decide(now, joy_time, pressed, cmd_time, joy_timeout=0.3, cmd_timeout=0.3):
     """통과 여부와 이유. 시간은 초 단위, 기록이 없으면 None.
 
     returns (pass_through: bool, reason: str)

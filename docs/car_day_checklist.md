@@ -9,7 +9,8 @@
 
 **구동 구조 (11/24 deadman 이후)**
 - 자율주행 명령은 `/drive_auto` 로 보낸다 → `deadman_gate` 가 **RB 를 누르는 동안만** `/drive` 로 넘김.
-  RB 를 떼거나, `/joy` 가 0.5 s 끊기거나, `/drive_auto` 가 0.3 s 끊기면 속도 0.
+  RB 를 떼거나, `/joy` 가 0.3 s 끊기거나, `/drive_auto` 가 0.3 s 끊기면 속도 0 (50 Hz 로 계속 발행).
+- `deadman_gate` 자체가 죽으면 0 을 보낼 노드가 없다 → ackermann_mux 는 전달만 멈춤 → VESC 자체 타임아웃에 맡겨짐 (① d 시험)
 - `deadman_gate` 는 `/drive` 에 **항상 50 Hz 로 발행**한다 (안 누르면 0). 그래서 **`/drive` 에 직접 `ros2 topic pub` 하지 말 것** — 두 발행이 섞여 덜컥거림.
 - 사람 조종 = **LB 누르고 스틱** (`/teleop`, mux 우선순위 100 > `/drive` 10).
 
@@ -97,12 +98,33 @@ ros2 topic pub -r 20 /drive_auto ackermann_msgs/msg/AckermannDriveStamped "{driv
 - [ ] RB **안 누름** → 바퀴 안 돎 (터미널 A `정지: released`)
 - [ ] RB **누름** → 바퀴 돎 (`통과 (자율주행)`)
 - [ ] RB **뗌** → **즉시** 멈춤  ← 핵심
-- [ ] RB 누른 채 터미널 B Ctrl+C → 0.3 s 안에 멈춤 (`cmd_stale`)
 - [ ] 다시 pub, RB 누른 채 **LB 누르고 스틱 중립** → 멈춤 (사람 조종 우선)
-- [ ] (가능하면) RB 누른 채 조이스틱 수신기 뽑기 → 0.5 s 안에 멈춤 (`joy_stale`)
 - [ ] 명령이 VESC 로 가는지: `ros2 topic echo /ackermann_drive --field drive` (TODO: 토픽 이름 확인)
 
-**통과 기준:** RB 떼면 즉시, 명령·조이스틱 끊기면 0.5 s 안에 멈춤. 하나라도 안 되면 **여기서 중단**하고 원인부터.
+**끊김·노드 죽음 시험 (바퀴 띄운 채, 터미널 B 의 0.3 m/s pub 을 켜 두고 RB 누른 채 시작).**
+각 시험 뒤 원래대로 되돌리고(pub 다시 켜기 / 터미널 A 재실행) 다음 시험. 멈출 때까지 걸린 시간을 눈대중으로 기록.
+
+먼저 준비 확인 (터미널 C):
+```bash
+ros2 topic hz /joy                          # 패드를 안 만져도 ~20 Hz 여야 함 (autorepeat). 0 이면 RB 를 가만히 눌러도 0.3 s 마다 끊김
+ros2 param list /ackermann_mux | grep -i timeout && ros2 param get /ackermann_mux topics.navigation.timeout   # TODO: 노드 이름·값 기록 (f1tenth 기본 0.2 예상)
+```
+
+| # | 상황 | 하는 법 | 기대 | 터미널 A 로그 |
+|---|---|---|---|---|
+| a | 자율주행 노드 죽음 (gap_follow 대신 pub) | 터미널 C: `pkill -9 -f "ros2 topic pub"` | 0.3 s 안 정지 | `정지: cmd_stale` |
+| b | 조이스틱 수신기 분리 | USB 수신기 뽑기 | 0.3 s 안 정지 | `정지: joy_stale` |
+| c | **패드 전원만 끔** (수신기는 꽂힘) | 패드 전원 스위치 끄기 / 배터리 빼기 | 0.3 s 안 정지 | `joy_stale` 또는 `released` |
+| d | **deadman_gate 죽음** | 터미널 C: `pkill -9 -f deadman_gate` | mux 타임아웃(0.2 s) 뒤 **VESC 가 멈추는지** | 로그 없음 (노드가 죽음) |
+
+- c 에서 **바퀴가 계속 돌면**: joy 노드가 꺼진 패드의 마지막 상태(RB 눌림)를 계속 보내는 것 → deadman 이 못 막음. **⑦ 하지 않음**,
+  `ros2 topic echo /joy --field buttons` 로 확인하고 기록 (대책: 패드 대신 유선 패드, 또는 joy 메시지 내용이 안 바뀌는 시간 감시를 deadman_gate 에 추가)
+- d 에서 ackermann_mux 는 입력이 끊기면 **0 을 보내지 않고 전달을 멈춘다** → 그 뒤는 VESC 펌웨어 자체 타임아웃(VESC Tool App 설정 Timeout, TODO 값 확인).
+  1 s 이상 계속 돌면 VESC Tool 에서 Timeout 을 0.3 s 근처로 줄이고 기록. 그동안의 비상 정지는 **LB + 스틱 중립**(teleop 이 0 을 보냄)
+- d 뒤에는 deadman_gate 가 없으니 **터미널 A 를 Ctrl+C 하고 다시 실행**
+
+**통과 기준:** RB 떼면 즉시, a·b·c 는 0.3 s 안(눈으로 거의 즉시) 정지, d 는 1 s 안 정지(또는 VESC 타임아웃 조정 후).
+하나라도 안 되면 **여기서 중단**하고 원인부터.
 
 ---
 

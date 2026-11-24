@@ -20,6 +20,8 @@ def test_pass_only_when_pressed_and_fresh():
     assert decide(10.0, 9.9, False, 9.95) == (False, 'released')
     assert decide(10.0, None, True, 9.95) == (False, 'no_joy')
     assert decide(10.0, 9.0, True, 9.95) == (False, 'joy_stale')     # joy 노드 죽음
+    assert decide(10.0, 9.65, True, 9.95) == (False, 'joy_stale')    # 기본 joy_timeout 0.3 s 초과
+    assert decide(10.0, 9.75, True, 9.95) == (True, 'ok')
     assert decide(10.0, 9.9, True, None) == (False, 'no_cmd')
     assert decide(10.0, 9.9, True, 9.5) == (False, 'cmd_stale')      # gap_follow 죽음
 

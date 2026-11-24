@@ -16,7 +16,7 @@ deadman_gate:
     button: 5                    # RB. TODO 현장: ros2 topic echo /joy --field buttons
     in_topic: "/drive_auto"      # gap_follow(car_first_run.yaml) / mode_manager(team1_launch.py) 출력
     out_topic: "/drive"          # f1tenth ackermann_mux navigation 입력
-    joy_timeout: 0.5
+    joy_timeout: 0.3             # [s] /joy 가 이만큼 안 오면 정지 (joy autorepeat 20 Hz = 6개분). 11/24 0.5 → 0.3
     cmd_timeout: 0.3
     rate: 50.0
 
