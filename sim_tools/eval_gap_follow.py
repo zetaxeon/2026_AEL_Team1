@@ -224,7 +224,7 @@ def dropout_mask(rng, n, frac, mode='random', burst=5.0):
 COMPLETION_POINTS = {3: 20, 2: 15, 1: 10, 0: 5}     # 공지: 3바퀴 20, 2바퀴 15, 1바퀴 10, 0바퀴 5
 
 
-def run_once(env, m, cfg, run, a):
+def run_once(env, m, cfg, run, a, record=None):
     """주행 1회. 기본 = 미션(공지 기준): 카메라 구간 안에서 출발해 --laps 바퀴, 제한 --timeout 초.
 
     mode_manager.switch_logic 으로 VISION/LIDAR 전환:
@@ -243,7 +243,7 @@ def run_once(env, m, cfg, run, a):
     def in_camera(sv):
         return b0 <= sv <= b1
 
-    s0 = tr.start['s'] + rng.uniform(-0.3, 0.3)
+    s0 = (tr.start['s'] if a.start_s is None else a.start_s) + rng.uniform(-0.3, 0.3)
     off0 = rng.uniform(-0.1, 0.1) * tr.width
     sx, sy, syaw = tr.to_world(s0, off0)
     syaw += np.deg2rad(rng.uniform(-5, 5))
@@ -309,9 +309,10 @@ def run_once(env, m, cfg, run, a):
                 if drop_s == '':
                     drop_s = round(s_now, 2)
             use_gap = mode == LIDAR or not in_camera(s_now)
+            dbg = None
             if use_gap:
                 t0 = time.perf_counter()
-                st, sp, _ = compute_drive(scan, ang_min, ang_inc, cfg, range_min=0.0, range_max=30.0)
+                st, sp, dbg = compute_drive(scan, ang_min, ang_inc, cfg, range_min=0.0, range_max=30.0)
                 if cfg.steer_rate_limit_active:     # baseline 은 항상 끔
                     st = limit_steer_rate(prev_steer, st, np.deg2rad(cfg.max_steer_rate_deg),
                                           ctrl_every * dt)
@@ -322,6 +323,13 @@ def run_once(env, m, cfg, run, a):
                 sp = a.follow_speed
             prev_steer = st
             cmd_queue.append((k + delay_steps, st, sp))
+            if record is not None:          # 영상용 (sim_tools/make_compare_video.py)
+                record.append(dict(t=k * dt, x=x, y=y, yaw=yaw, v=float(obs['linear_vels_x'][0]),
+                                   s=s_now, mode=mode, use_gap=use_gap, steer=st, speed=sp,
+                                   scan=scan.astype(np.float32),
+                                   alpha=dbg.get('alpha') if dbg else None,
+                                   tdist=dbg.get('target_dist') if dbg else None,
+                                   fallback=bool(dbg.get('fallback')) if dbg else False))
         while cmd_queue and cmd_queue[0][0] <= k:
             _, steer_cmd, speed_cmd = cmd_queue.popleft()
 
@@ -440,6 +448,8 @@ def main():
                     help='[m] 뒷축→앞 범퍼 (기본 params.yaml vehicle.car_front)')
     ap.add_argument('--car-rear', type=float, default=None,
                     help='[m] 뒷축→뒤 범퍼 (기본 params.yaml vehicle.car_rear)')
+    ap.add_argument('--start-s', type=float, default=None,
+                    help='[m] 출발 진행 위치 s (기본 = 맵 meta start, 카메라 구간 안). 예: 12.5 = 상자 구간 직전 LiDAR 통로')
     ap.add_argument('--follow-speed', type=float, default=1.0, help='[m/s] 중심선 추종 속도')
     ap.add_argument('--tag', default='run')
     ap.add_argument('--trace', action='store_true', help='주행마다 궤적 csv 저장 (그림용)')
