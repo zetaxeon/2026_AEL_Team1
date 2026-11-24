@@ -74,3 +74,4 @@
   `reactive_node.py`(빈칸 64곳, ~/sim_ws/src 에 clone)를 주석대로 채워 재구현한 것. 같은 스캔 4111개에서 조향·속도 일치
   (`sim_tools/check_baseline_template.py`). 다른 점: 빈칸 해석 2곳, 유효 점 없을 때 정지, max_speed 상한. upgrade_summary 에 "수업 흐름을 재구현한 기준선" 명시
 - (같은 날 추가) 7분 발표용 짧은 영상 `safe_demo_short.mp4` (25 s, `make_safe_demo.py render --short`). 상자 라벨이 화면 밖에서 사이드바에 겹치던 문제 수정 (기존 safe_demo.mp4 는 다시 만들지 않음)
+- (같은 날 추가) 노드-토픽 구조도 `docs/figures/node_graph_car.{dot,png,svg}` (팀 노드 4개는 실제로 띄워 ros2 node info 로 확인), upgrade_summary 1장으로 추가

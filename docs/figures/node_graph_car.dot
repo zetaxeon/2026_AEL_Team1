@@ -1,0 +1,59 @@
+// 실차 노드-토픽 구조 (rqt_graph 형식: 타원 = 노드, 사각형 = 토픽). 왼쪽 → 오른쪽 = 센서 → 판단 → 구동
+//   dot -Tpng -Gdpi=150 docs/figures/node_graph_car.dot -o docs/figures/node_graph_car.png
+//   dot -Tsvg docs/figures/node_graph_car.dot -o docs/figures/node_graph_car.svg
+// 실선 테두리 팀 노드 4개는 2026-11-24 데스크탑에서 team1_launch.py + deadman_gate 를 실제로 띄워 `ros2 node info` 로 확인.
+// 점선 = 실차 전용 외부 패키지(f1tenth_stack, 데스크탑에 없음). 카메라·TEA 드라이버는 토픽 라벨에 표시 → car_bringup_launch.py · params.yaml 주석 기준.
+digraph G {
+  rankdir=LR;
+  newrank=true;
+  graph [fontname="Noto Sans CJK KR", fontsize=14, nodesep=0.22, ranksep=0.28, bgcolor="white", pad=0.2];
+  node  [fontname="Noto Sans CJK KR", fontsize=13];
+  edge  [fontname="Noto Sans CJK KR", fontsize=11, color="#555555", arrowsize=0.8];
+
+  // ── 외부 노드 (점선) ──
+  node [shape=ellipse, style="dashed", color="#888888", fontcolor="#333333"];
+  joy   [label="joy"];
+  joyt  [label="joy_teleop\nLB 사람 조종"];
+  mux   [label="ackermann_mux\nteleop > navigation\n→ VESC"];
+
+  // ── 토픽 ──
+  node [shape=box, style="rounded,filled", fillcolor="#eef3f8", color="#7a8ea3", fontcolor="#222222"];
+  t_img   [label="/flir_camera/\nimage_raw\n(카메라 드라이버)"];
+  t_scan  [label="/scan\n(TEA 드라이버)"];
+  t_joy   [label="/joy"];
+  t_vis   [label="/drive_vision"];
+  t_lid   [label="/drive_lidar"];
+  t_auto  [label="/drive_auto"];
+  t_drive [label="/drive"];
+  t_tele  [label="/teleop"];
+  t_mode  [label="/mode"];
+  node [fillcolor="#f6f6f6", color="#bbbbbb", fontcolor="#888888", fontsize=11];
+  t_gdbg  [label="/gap/* (debug)"];
+
+  // ── 팀 노드 ──
+  node [shape=ellipse, style="filled", color="#ffffff", fontcolor="white", fontsize=13];
+  lane [label="lane_follow\n구간1 차선", fillcolor="#3b7dd8"];
+  gap  [label="gap_follow\n구간2 상자 회피", fillcolor="#3b7dd8"];
+  mm   [label="mode_manager\n좌우 벽 0.8 m\n5스캔 → LiDAR", fillcolor="#7b4fb3"];
+  dm   [label="deadman_gate\nRB 누를 때만", fillcolor="#c0392b"];
+
+  // 열 고정
+  { rank=same; t_img; t_scan; }
+  { rank=same; mm; joy; }
+  { rank=same; lane; gap; }
+  { rank=same; t_vis; t_lid; }
+  { rank=same; t_auto; t_mode; t_joy; }
+  { rank=same; dm; joyt; }
+  { rank=same; t_drive; t_tele; }
+
+  t_img -> lane;  lane -> t_vis;  t_vis -> mm;
+  t_scan -> gap; gap -> t_lid; t_lid -> mm;
+  t_scan -> mm [label="좌우 벽 거리"];
+  mm -> t_auto; mm -> t_mode;
+  t_auto -> dm;
+  joy -> t_joy; t_joy -> dm [label="RB"]; t_joy -> joyt [label="LB"];
+  dm -> t_drive; t_drive -> mux [label="navigation"];
+  joyt -> t_tele; t_tele -> mux [label="teleop"];
+  gap -> t_gdbg [style=dashed, color="#bbbbbb"];
+  { rank=same; t_lid; t_gdbg; }
+}
