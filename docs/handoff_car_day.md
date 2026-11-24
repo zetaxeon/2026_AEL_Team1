@@ -3,6 +3,54 @@
 이 문서를 먼저 읽고, 진행 절차는 `docs/car_day_checklist.md`(①~⑦)를 따른다. 규칙은 `CLAUDE.md` 그대로 적용된다
 (main 에서 작업, 작업 단위 커밋, 파라미터를 바꾸면 `docs/session_log.md` 에 기록, 시스템 패키지 변경 전 사람에게 확인).
 
+## 11/25 현장 요약
+
+단계 번호는 이 절 기준, 괄호 안 ①~⑦ 은 `car_day_checklist.md`. 접속·복사 명령은 `laptop_ssh_workflow.md`.
+
+**순서 (오전 2시간 목표: 0~4 가 70분, 남은 50분에 5·6)**
+
+| 단계 | 시간 | 체크리스트 |
+|---|---|---|
+| 0 접속 | 10분 | — |
+| 1 Jetson 준비 | 15분 | 0 |
+| 2 비상정지 시험 (바퀴 띄움) | 20분 | ① |
+| 3 LiDAR | 10분 | ② |
+| 4 bag + 누락 패턴 | 15분 | ③ (`e0_room_static` 있으면 그것부터) |
+| 5 실측 | 남은 시간 | ④⑤ + 아래 추가 |
+| 6 정지 인식 → 속도 → 0.5 m/s 주행 | 남은 시간 | ⑥⑦ |
+
+**성공 기준:** 2 (a~d 통과) + 4 (±120° 기준 무효 점 비율·구멍 길이·grid/random 판정) 까지. 5·6 은 보너스.
+**2 가 실패하면 바닥 주행 금지** (기준은 3장 ① 행).
+
+**접속:** 노트북·Jetson 모두 학교 Wi-Fi (172.16.x.x) → `ssh jetson` (= hyu@172.16.66.193).
+안 되면 `ping 172.16.66.193` → Jetson 화면에서 `hostname -I` → 노트북 `~/.ssh/config` HostName 수정. 첫 접속 후 노트북에서 `ssh-copy-id -i ~/.ssh/id_ed25519.pub jetson`.
+
+**Jetson**
+- `git pull` 이 안 되면 노트북 레포를 rsync 로 복사. 옛 폴더는 `_old` 로 백업하되 **`src` 밖으로** (src 안에 두면 패키지 이름이 겹쳐 빌드 실패):
+  ```bash
+  ssh jetson 'mv -nT ~/f1tenth_ws/src/2026_AEL_Team1 ~/2026_AEL_Team1_old'   # 이미 _old 가 있으면 안 옮겨짐 → 확인
+  ssh jetson 'ls -d ~/f1tenth_ws/src/2026_AEL_Team1'                         # "No such file" 이어야 다음 줄 실행
+  rsync -av ~/2026_AEL_Team1 jetson:f1tenth_ws/src/
+  ```
+  `_old` 에 있던 현장 값(`vesc_team1.yaml`, `lidar_tea.yaml`)은 diff 로 보고 옮긴다
+- launch 는 반드시 tmux 안에서. 수업 레포에 `COLCON_IGNORE`
+
+**LiDAR:** 11/19 에 이미 드라이버로 `/scan` 받음 (1515점, 20 Hz, 정면 `ranges[757]` 근처 — 눈 확인용, 코드에 인덱스 하드코딩 금지).
+`lidar_tea.yaml` 의 IP·포트가 그때 설정과 다르면 **그때 값에 맞춘다** (session_log 기록).
+
+**비상정지:** RB 떼기 → LB + 스틱 중립 → 차체 들기 → 배터리 분리.
+패드 전원 끄기·Ctrl+C 로 멈추는 것은 금지 (단계 2 의 c 시험에서 바퀴 띄우고 일부러 끄는 것만 예외).
+
+**실측 추가 (단계 5)**
+- [ ] 최대 조향각: 24° 인지 18° 인지, `servo_min`/`servo_max` 에서 잘리는지
+- [ ] 바닥 → 레이저 창 높이: 13 cm 인지 17 cm 인지
+- [ ] 상자 높이 (레이저 높이보다 낮으면 LiDAR 에 안 보임)
+
+**진행 규칙 (Claude Code):** 차가 움직이는 명령(LB 조종·`/drive_auto` pub·gap_follow 실행 등)은 **사람이 RB 를 쥐고 확인해 준 뒤에만** 실행.
+설치·시스템 변경은 먼저 물어보기.
+
+---
+
 ## 1. 현재 상태
 
 - 코드: main `cf4402c` 이후. `brian/*` 브랜치는 지웠다. Jetson 워크스페이스는 `~/f1tenth_ws` (데스크탑은 `~/sim_ws`)
