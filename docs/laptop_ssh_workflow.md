@@ -8,11 +8,19 @@ WSL 로 들어오는 UDP 가 막혀 토픽이 안 보인다고 보고 진행한�
 
 ## 1. 접속
 
-노트북 Wi-Fi 를 **Jetson 과 같은 망**에 연결한 뒤 (WSL 터미널):
+노트북 Wi-Fi 를 **Jetson 과 같은 망**에 연결한 뒤, Wi-Fi IP 는 바뀌므로 **먼저 Jetson 화면에서 `hostname -I` 로 확인**한다.
+여러 개가 나오면 학교 Wi-Fi 대역(172.16.x.x) 것을 쓴다 (192.168.x 는 유선 등 다른 망, 172.17.0.1 은 docker 기본값).
+`~/.ssh/config` 의 HostName 과 다르면 **HostName 만** 고친다:
+```
+Host jetson
+    HostName <hostname -I 로 확인한 IP>
+    HostKeyAlias 172.16.66.193    # IP 가 아니라 저장된 호스트 키의 이름. IP 가 바뀌어도 그대로 둠
+```
+노트북 WSL 터미널:
 ```bash
 ip r                          # WSL 이 172.16.x 대역이면 Jetson 과 겹침 → 사람에게 알리기
-nc -zvw3 172.16.66.193 22     # 열려 있어야 함
-ssh jetson                    # ~/.ssh/config: hyu@172.16.66.193
+nc -zvw3 <Jetson IP> 22       # 열려 있어야 함
+ssh jetson                    # ~/.ssh/config 의 hyu@HostName
 ```
 키 등록 (**처음 한 번만**, 노트북 WSL 에서. 키는 `~/.ssh/id_ed25519` 로 만들어 둠):
 ```bash
@@ -23,8 +31,8 @@ ssh -o BatchMode=yes jetson 'hostname; whoami'  # 비밀번호 없이 나오면 
 - 여전히 비밀번호를 물으면: `ssh -v jetson` 로그 확인, Jetson 의 `~/.ssh` 700 · `~/.ssh/authorized_keys` 600 확인
 
 접속 문제:
-- timeout: 망이 다름 / Jetson IP 가 바뀜 / AP 의 단말 간 차단. Jetson 모니터에서 `ip -br a` → `~/.ssh/config` HostName 수정
-- `REMOTE HOST IDENTIFICATION HAS CHANGED`: IP 를 다른 장비가 쓰고 있을 수 있음. known_hosts 를 바로 지우지 말고 Jetson 인지 먼저 확인
+- timeout: 망이 다름 / Jetson IP 가 바뀜 / AP 의 단말 간 차단. Jetson 모니터에서 `hostname -I` (인터페이스까지 보려면 `ip -br a`) → `~/.ssh/config` HostName 수정
+- `REMOTE HOST IDENTIFICATION HAS CHANGED`: IP 를 다른 장비가 쓰고 있을 수 있음. known_hosts·HostKeyAlias 를 바로 지우지 말고 Jetson 인지 먼저 확인
 - Windows 에서는 되고 WSL 에서만 안 되면: `ip r` 대역 겹침, VPN 확인
 
 ## 2. tmux (필수)

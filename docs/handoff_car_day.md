@@ -22,8 +22,9 @@
 **성공 기준:** 2 (a~d 통과) + 4 (±120° 기준 무효 점 비율·구멍 길이·grid/random 판정) 까지. 5·6 은 보너스.
 **2 가 실패하면 바닥 주행 금지** (기준은 3장 ① 행).
 
-**접속:** 노트북·Jetson 모두 학교 Wi-Fi (172.16.x.x) → `ssh jetson` (= hyu@172.16.66.193).
-안 되면 `ping 172.16.66.193` → Jetson 화면에서 `hostname -I` → 노트북 `~/.ssh/config` HostName 수정. 첫 접속 후 노트북에서 `ssh-copy-id -i ~/.ssh/id_ed25519.pub jetson`.
+**접속:** 노트북·Jetson 모두 학교 Wi-Fi (172.16.x.x) → **먼저 Jetson 화면에서 `hostname -I`** 로 IP 확인 (바뀔 수 있음) →
+노트북 `~/.ssh/config` 의 HostName 과 다르면 그것만 수정 (HostKeyAlias 는 그대로) → `ssh jetson`.
+안 되면 `ping <Jetson IP>`. 첫 접속 후 노트북에서 `ssh-copy-id -i ~/.ssh/id_ed25519.pub jetson`.
 
 **Jetson**
 - `git pull` 이 안 되면 노트북 레포를 rsync 로 복사. 옛 폴더는 `_old` 로 백업하되 **`src` 밖으로** (src 안에 두면 패키지 이름이 겹쳐 빌드 실패):
