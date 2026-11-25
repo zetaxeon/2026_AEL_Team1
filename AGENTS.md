@@ -1,5 +1,3 @@
-진행 중 요청: docs/requests/ 확인
-
 # AGENTS.md — 2026_AEL_Team1
 
 브랜치 규칙은 아래와 같다 (`CLAUDE.md` 와 같은 내용, 바꾸면 둘 다 고침). 나머지 작업 규칙은 `CLAUDE.md` 를 먼저 읽고 따른다.
