@@ -3,7 +3,7 @@
 0°(정면) / +90°(왼쪽) / -90°(오른쪽) / 180°(뒤) 방향 거리(±2° 안 유효값 중간값)를 출력.
 
   source /opt/ros/humble/setup.bash
-  python3 ~/f1tenth_ws/src/2026_AEL_Team1/sim_tools/scan_probe.py [--topic /scan]
+  python3 ~/team1_ws/src/2026_AEL_Team1/sim_tools/scan_probe.py [--topic /scan]
 
 정면에 손/상자를 대면 '정면' 값만, 왼쪽에 대면 '+90(왼)' 값만 작아져야 함 (docs/car_day_checklist.md 2단계).
 

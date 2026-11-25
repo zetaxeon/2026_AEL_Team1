@@ -45,8 +45,8 @@ tmux new -A -s car            # 끊겨도 다시 ssh 후 같은 명령
 ```
 Ctrl+b c 새 창(A/B/C 로 사용), Ctrl+b 0~2 이동, Ctrl+b d 빠져나오기. **창마다** 처음에:
 ```bash
-source /opt/ros/humble/setup.bash; source ~/f1tenth_ws/install/setup.bash; export ROS_DOMAIN_ID=0
-T=~/f1tenth_ws/src/2026_AEL_Team1/team1_bringup/config
+source /opt/ros/humble/setup.bash; source ~/f1tenth_ws/install/setup.bash; source ~/team1_ws/install/setup.bash; export ROS_DOMAIN_ID=0
+T=~/team1_ws/src/2026_AEL_Team1/team1_bringup/config
 ```
 - 패드 수신기는 Jetson 에 꽂는다. ssh 가 끊겨도 RB/LB 는 동작해야 하고, **정지는 항상 RB 떼기**이지 ssh Ctrl+C 가 아니다
 - ① d 의 `pkill -9 -f deadman_gate` 는 tmux 창 안에서. `ssh jetson 'pkill -f ...'` 는 자기 셸까지 죽일 수 있음
@@ -89,4 +89,4 @@ rsync -avP jetson:bags/duct_0 ~/bags/        # 노트북
 
 - 실시간 RViz: Jetson 모니터의 일반 터미널. 없으면 `scan_probe.py`(텍스트)와 bag 복사 후 재생
 - 노트북 재생: `bag_replay_launch.py` (빌드 필요). `.bashrc` 가 수업 레포를 source 해서 **`gap_follow` 가 수업 패키지로 잡힌다** →
-  반드시 우리 빌드를 나중에 source 하고 `ros2 pkg prefix gap_follow` 확인. `~/f1tenth_ws` 의 레포·빌드는 예전 `brian/gap-follow` 라 쓰지 말 것
+  반드시 우리 빌드를 나중에 source 하고 `ros2 pkg prefix gap_follow` 확인. 노트북 `~/f1tenth_ws` 의 레포·빌드는 예전 `brian/gap-follow` 라 쓰지 말 것

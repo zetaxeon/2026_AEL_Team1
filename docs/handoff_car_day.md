@@ -27,19 +27,16 @@
 안 되면 `ping <Jetson IP>`. 첫 접속 후 노트북에서 `ssh-copy-id -i ~/.ssh/id_ed25519.pub jetson`.
 
 **Jetson**
-- `git pull` 이 안 되면 노트북 레포를 rsync 로 복사. 옛 폴더는 `_old` 로 백업하되 **`src` 밖으로** (src 안에 두면 패키지 이름이 겹쳐 빌드 실패):
-  ```bash
-  ssh jetson 'mv -nT ~/f1tenth_ws/src/2026_AEL_Team1 ~/2026_AEL_Team1_old'   # 이미 _old 가 있으면 안 옮겨짐 → 확인
-  ssh jetson 'ls -d ~/f1tenth_ws/src/2026_AEL_Team1'                         # "No such file" 이어야 다음 줄 실행
-  rsync -av ~/2026_AEL_Team1 jetson:f1tenth_ws/src/
-  ```
-  `_old` 에 있던 현장 값(`vesc_team1.yaml`, `lidar_tea.yaml`)은 diff 로 보고 옮긴다
-- launch 는 반드시 tmux 안에서. 수업 레포에 `COLCON_IGNORE`
+- 우리 레포는 `~/team1_ws/src/2026_AEL_Team1` (11/25 복사·빌드 완료). `~/f1tenth_ws` 는 다른 조원과 같이 쓰므로 **건드리지 않음**
+- source 순서: humble → `~/f1tenth_ws` → `~/team1_ws`. 업데이트는 `~/team1_ws` 쪽에서 `git pull`, 빌드는
+  `cd ~/team1_ws && colcon build --symlink-install --allow-overriding gap_follow`
+- launch 는 반드시 tmux 안에서. 구동 노드(VESC·mux)를 켜기 전에 조원이 이미 켜 두지 않았는지 확인
 
-**LiDAR:** 11/19 에 이미 드라이버로 `/scan` 받음 (1515점, 20 Hz, 정면 `ranges[757]` 근처 — 눈 확인용, 코드에 인덱스 하드코딩 금지).
+**LiDAR:** 11/16 에 이미 드라이버로 `/scan` 받음 (1515점, 20 Hz, 정면 `ranges[757]` 근처 — 눈 확인용, 코드에 인덱스 하드코딩 금지).
 `lidar_tea.yaml` 의 IP·포트가 그때 설정과 다르면 **그때 값에 맞춘다** (session_log 기록).
 
 **비상정지:** RB 떼기 → LB + 스틱 중립 → 차체 들기 → 배터리 분리.
+`LB + 스틱 중립` 은 `/teleop` 속도 0·조향 0 을 확인한 뒤에만 믿는다 (11/25 조향 축·deadzone 수정, 확인 전).
 패드 전원 끄기·Ctrl+C 로 멈추는 것은 금지 (단계 2 의 c 시험에서 바퀴 띄우고 일부러 끄는 것만 예외).
 
 **실측 추가 (단계 5)**
@@ -54,7 +51,7 @@
 
 ## 1. 현재 상태
 
-- 코드: main `cf4402c` 이후. `brian/*` 브랜치는 지웠다. Jetson 워크스페이스는 `~/f1tenth_ws` (데스크탑은 `~/sim_ws`)
+- 코드: main `cf4402c` 이후. `brian/*` 브랜치는 지웠다. Jetson 워크스페이스는 `~/team1_ws` (`~/f1tenth_ws` 위에 겹침, 데스크탑은 `~/sim_ws`)
 - 구간2 LiDAR 설정 = `gap_safe.yaml` (center + fixed 1.0 m + half_width 0.20 + pp_lookahead_max 1.5). 실차 첫 주행용 덮어쓰기 = `car_first_run.yaml`
   (max_speed 0.5, debug on, 출력 `/drive_auto`)
 - **전부 시뮬 결과뿐이다** (f1tenth_gym, 맵 `track_w1.0_b0.4`, 치수는 공지 그림으로 어림한 값):

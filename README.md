@@ -21,14 +21,15 @@
 ## 설치
 
 ```bash
-cd ~/f1tenth_ws/src
+mkdir -p ~/team1_ws/src && cd ~/team1_ws/src
 git clone https://github.com/zetaxeon/2026_AEL_Team1.git
-cd ~/f1tenth_ws
-colcon build --symlink-install --packages-select lane_follow mode_manager team1_bringup
+cd ~/team1_ws
+source ~/f1tenth_ws/install/setup.bash   # VESC·mux·LiDAR 드라이버 (건드리지 않음)
+colcon build --symlink-install --allow-overriding gap_follow
 source install/setup.bash
 ```
 
-`colcon build`는 항상 워크스페이스 루트(`~/f1tenth_ws`)에서 실행.
+`colcon build`는 항상 워크스페이스 루트(`~/team1_ws`)에서 실행.
 
 ## 실행 (터미널 3개)
 
@@ -55,6 +56,6 @@ ros2 launch team1_bringup team1_launch.py lidar_exec:=<수업 LiDAR 노드 실�
 ## 테스트 (ROS 없이 로직만)
 
 ```bash
-cd ~/f1tenth_ws/src/2026_AEL_Team1
+cd ~/team1_ws/src/2026_AEL_Team1
 python3 -m pytest mode_manager lane_follow gap_follow
 ```

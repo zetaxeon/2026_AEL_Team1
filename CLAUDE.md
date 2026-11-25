@@ -14,7 +14,7 @@ F1TENTH 1조. 구간1 카메라 차선(`lane_follow` → `/drive_vision`), 구�
 
 ## LiDAR 처리 (gap_follow, 자세한 표: docs/gap_follow_sim.md 6장)
 - 입력 `/scan`. 각도는 항상 angle_min·angle_increment·len(ranges) 로 계산 (인덱스 하드코딩 금지)
-  - 실차 YDLiDAR TEA: 1515점, 360°(뒤 60° 사각), 0°=정면 +90°=왼쪽, 무효 점 = 0(절반 정도 — 11/19 정지 상태 관찰, 추정, 실측 전), range_min 0.15, frame `laser_frame`
+  - 실차 YDLiDAR TEA: 1515점, 360°(뒤 60° 사각), 0°=정면 +90°=왼쪽, 무효 점 = 0(절반 정도 — 11/16 정지 상태 관찰, 추정, 실측 전), range_min 0.15, frame `laser_frame`
   - 시뮬 f1tenth_gym: 1080점, 270°
 - `algorithm: baseline` = 수업 흐름을 재구현한 기준선(수업 학생용 템플릿 기반): 버블 → 최대 gap → 가장 먼 점, 조향 = 목표 각도. 토글 무시.
   원본 = 수업 레포 `2026_lecture_ailab_wall_gap_follow` 의 `reactive_node.py`(빈칸 64곳, ~/sim_ws/src 에 clone). 일치 확인 `sim_tools/check_baseline_template.py`

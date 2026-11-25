@@ -15,7 +15,8 @@
 - 사람 조종 = **LB 누르고 스틱** (`/teleop`, mux 우선순위 100 > `/drive` 10).
 
 **안전 규칙 (매 단계)**
-- **정지 = RB 떼기.** 그래도 움직이면 **LB 누르고 스틱 중립** → Ctrl+C → 최후엔 배터리 분리
+- **정지 = RB 떼기.** 그래도 움직이면 **LB 누르고 스틱 중립** → 차체 들기 → 최후엔 배터리 분리. Ctrl+C·패드 전원 끄기로 멈추지 않음 (① c·d 시험만 예외)
+- `LB + 스틱 중립` 은 VESC 없이 `/teleop` 속도 0·조향 0 을 확인한 뒤에만 정지 수단으로 믿는다. `f1tenth_stack` 기본 조이스틱 설정(조향 axes[2])은 쓰지 않음
 - 구동 시험(①·④-1)은 **바퀴를 띄운 상태**로 먼저. 바닥 주행은 0.5 m/s 이하
 - 조이스틱은 `joy_teleop_slow.yaml` (스틱 끝 1 m/s). f1tenth 기본값은 스틱 끝 5 m/s
 
@@ -26,47 +27,36 @@
 터미널마다 처음에 한 번:
 ```bash
 source /opt/ros/humble/setup.bash
-source ~/f1tenth_ws/install/setup.bash
+source ~/f1tenth_ws/install/setup.bash   # 다른 조원과 같이 씀: VESC·mux·LiDAR 드라이버. 고치거나 빌드하지 않음
+source ~/team1_ws/install/setup.bash     # 우리 레포. 반드시 나중에
 export ROS_DOMAIN_ID=0        # TODO 현장: 노트북으로 RViz 볼 거면 노트북도 같은 번호
-T=~/f1tenth_ws/src/2026_AEL_Team1/team1_bringup/config
+T=~/team1_ws/src/2026_AEL_Team1/team1_bringup/config
 ```
 
 코드 받기 (**main**, brian/* 브랜치는 지움):
 ```bash
-cd ~/f1tenth_ws/src/2026_AEL_Team1 && git status -sb      # 지금 브랜치·안 커밋한 수정 확인
+cd ~/team1_ws/src/2026_AEL_Team1 && git status -sb      # 지금 브랜치·안 커밋한 수정 확인
 git fetch && git checkout main && git pull               # brian/gap-follow 면 반드시. main 이어도 실행
 git log -1 --oneline                                     # GitHub main 최신 커밋과 같은지
 ```
 - [ ] 브랜치가 `main`. 안 커밋한 수정 때문에 checkout·pull 이 막히면 지우지 말고 `git diff` 로 보고 `git stash` 후 다시 (VESC·LiDAR 현장 값일 수 있음)
 
-수업 레포와 패키지 이름 겹침 확인 (수업 레포에도 `gap_follow` 가 있음 → colcon 이 `Duplicate package names` 로 빌드 실패):
-```bash
-cd ~/f1tenth_ws && L=src/2026_lecture_ailab_wall_gap_follow
-if [ -d $L ]; then ls $L/COLCON_IGNORE; else echo "수업 레포 없음 (OK)"; fi
-[ -d $L ] && touch $L/COLCON_IGNORE                      # COLCON_IGNORE 가 없을 때만. 수업 레포는 빌드에서 빠짐 (파일만 지우면 되돌아감)
-colcon list --names-only --base-paths src | sort | uniq -d   # 아무것도 안 나와야 함
-```
-- [ ] 수업 레포가 있으면 `COLCON_IGNORE` 있음, 겹치는 이름 없음
+수업 레포에도 `gap_follow` 가 있지만 워크스페이스가 달라 겹쳐도 된다 (나중에 source 한 `team1_ws` 가 우선). 수업 레포는 건드리지 않음.
 
-빌드:
+빌드 (위 source 를 한 터미널에서):
 ```bash
-cd ~/f1tenth_ws && colcon build --symlink-install --packages-select gap_follow mode_manager lane_follow team1_bringup
-source ~/f1tenth_ws/install/setup.bash
+cd ~/team1_ws && colcon build --symlink-install --allow-overriding gap_follow
+source ~/team1_ws/install/setup.bash
 ros2 pkg executables team1_bringup        # deadman_gate 가 보여야 함
 ros2 pkg executables gap_follow           # gap_follow_node 가 보여야 함 (reactive_node 만 보이면 수업 패키지)
-ros2 pkg prefix gap_follow                # ~/f1tenth_ws/install/gap_follow 여야 함. 아니면 ~/.bashrc 의 수업 레포 source 확인
+ros2 pkg prefix gap_follow                # ~/team1_ws/install/gap_follow 여야 함. 아니면 source 순서 확인
 ```
 
 필요한 패키지:
 ```bash
 for p in f1tenth_stack ydlidar_ros2_driver vesc_driver vesc_ackermann ackermann_mux joy joy_teleop; do printf '%-22s ' $p; ros2 pkg prefix $p 2>&1; done
 ```
-- `ydlidar_ros2_driver` 가 없으면 (인터넷·sudo 필요, 시간 걸림):
-  ```bash
-  cd ~ && git clone https://github.com/YDLIDAR/YDLidar-SDK.git && cd YDLidar-SDK && mkdir -p build && cd build && cmake .. && make -j4 && sudo make install
-  cd ~/f1tenth_ws/src && git clone -b humble https://github.com/YDLIDAR/ydlidar_ros2_driver.git
-  cd ~/f1tenth_ws && colcon build --symlink-install --packages-select ydlidar_ros2_driver && source install/setup.bash
-  ```
+- 하나라도 없으면 `~/f1tenth_ws` 에 설치하지 말고 **사람에게 먼저 확인** (조원과 같이 쓰는 워크스페이스)
 
 TEA 이더넷 (TEA 기본 IP 192.168.0.11, 포트 8090 — `team1_bringup/config/lidar_tea.yaml`):
 ```bash
@@ -97,7 +87,7 @@ ros2 launch team1_bringup car_bringup_launch.py use_lidar:=false \
 ```
 - [ ] 로그에 `deadman_gate: buttons[5] 누르는 동안만 /drive_auto → /drive` + `정지: no_cmd` 또는 `released`
 
-터미널 B — 패드 번호 (TODO 현장: LB=buttons[4], **RB=buttons[5]**, 속도=axes[1], 조향=axes[2]):
+터미널 B — 패드 번호 (TODO 현장: LB=buttons[4], **RB=buttons[5]**, 속도=axes[1], 조향=axes[3]. 11/25 F710 XInput 에서 확인):
 ```bash
 ros2 topic echo /joy --field buttons      # RB 누를 때 바뀌는 칸 번호
 ros2 topic echo /joy --field axes
@@ -156,7 +146,7 @@ ros2 launch team1_bringup car_bringup_launch.py \
 터미널 B:
 ```bash
 ros2 topic hz /scan                                   # 20 Hz 근처
-python3 ~/f1tenth_ws/src/2026_AEL_Team1/sim_tools/scan_probe.py --near 0.35
+python3 ~/team1_ws/src/2026_AEL_Team1/sim_tools/scan_probe.py --near 0.35
 ```
 - [ ] 20 Hz 근처, 약 1515점, −180~+180°, `frame=laser_frame` (TODO: 다르면 `lidar_tea.yaml` frame_id 와 launch `laser_frame:=`)
 - [ ] 차 **정면** 30 cm 에 손/상자 → `정면` 값만 0.3 근처
@@ -164,7 +154,7 @@ python3 ~/f1tenth_ws/src/2026_AEL_Team1/sim_tools/scan_probe.py --near 0.35
       좌우 반대면 `lidar_tea.yaml` `reversion`/`inverted`, 앞뒤 반대면 launch `laser_yaw:=3.14159` (TODO)
 - [ ] **차체 점**: 차 주변 35 cm 안을 비우고 `0.35 m 안 점` 확인. **`±135° 안!` 이 뜨면 안 됨**
       (뜨면 그 각도의 부품 위치를 옮기거나 `scan_half_fov_deg` 를 줄임 — gap_follow·mode_manager 가 그 점을 벽으로 봄)
-- [ ] 유효 비율 기록 (11/19 정지 상태 관찰 약 0.5, scan_view.py 로 1515점·20 Hz — 비율은 추정, 실측 전. 오늘 bag 으로 첫 실측) → `session_log.md`
+- [ ] 유효 비율 기록 (11/16 정지 상태 관찰 약 0.5, scan_view.py 로 1515점·20 Hz — 비율은 추정, 실측 전. 오늘 bag 으로 첫 실측) → `session_log.md`
 
 RViz (Jetson 모니터 또는 같은 ROS_DOMAIN_ID 노트북, **일반 터미널**):
 ```bash
@@ -190,7 +180,7 @@ ros2 bag record -o duct_0 /scan /tf /tf_static /odom /joy /teleop /drive /ackerm
 ```
 바로 분석:
 ```bash
-cd ~/f1tenth_ws/src/2026_AEL_Team1
+cd ~/team1_ws/src/2026_AEL_Team1
 python3 sim_tools/scan_holes.py ~/bags/duct_0 --fov 120 --out sim_tools/results/holes_duct_0.csv
 python3 sim_tools/analyze_car_bag.py ~/bags/duct_0 --out sim_tools/results/car1125
 ```
@@ -263,7 +253,7 @@ cd ~/bags && timeout 5 ros2 bag record -o box_d1.0 /scan /gap/scan_pre /gap/scan
 ```
 분석:
 ```bash
-cd ~/f1tenth_ws/src/2026_AEL_Team1 && python3 sim_tools/analyze_car_bag.py ~/bags/box_d* --out sim_tools/results/car1125_box
+cd ~/team1_ws/src/2026_AEL_Team1 && python3 sim_tools/analyze_car_bag.py ~/bags/box_d* --out sim_tools/results/car1125_box
 ```
 - [ ] bag 마다 summary 의 `front_median`(앞 장애물 거리) · `alpha_median`(목표 각도, + = 왼쪽) 를 표로 → `session_log.md`
 - [ ] 상자 모서리에 노란 구(`/gap/breakpoints`)가 찍히는지 (RViz)
@@ -306,7 +296,7 @@ ros2 run gap_follow gap_follow_node --ros-args \
 - [ ] `docs/session_log.md` 에 회차 기록 (RB 번호, VESC offset·servo 한계·포트, LiDAR IP·frame·방향, 최대 조향각, car_front/rear, ③⑥⑦ 결과)
 - [ ] 바뀐 파일 커밋·push (main)
   ```bash
-  cd ~/f1tenth_ws/src/2026_AEL_Team1 && git add -A team1_bringup docs sim_tools/results && git commit -m "실차 11/25: <요약>" && git push
+  cd ~/team1_ws/src/2026_AEL_Team1 && git add -A team1_bringup docs sim_tools/results && git commit -m "실차 11/25: <요약>" && git push
   ```
 - [ ] bag 을 데스크탑으로 → `ros2 launch team1_bringup bag_replay_launch.py bag:=~/bags/safe05_0`
 
@@ -322,6 +312,6 @@ ros2 run gap_follow gap_follow_node --ros-args \
 | VESC 포트 | /dev/sensors/vesc (f1tenth 기본) | `config/vesc_team1.yaml` |
 | 조향 영점·게인·servo 한계, ERPM 게인 | f1tenth 기본 0.5304 / −1.2135 / 4614 (팀 캘리브레이션 값 확인) | `config/vesc_team1.yaml` |
 | 최대 조향각 | 24° (실측 11/19, servo 한계 확인 전) | `params.yaml` max_steering_angle_deg |
-| 조이스틱 축·버튼 번호, device_id | axes[1] 속도, axes[2] 조향, LB=4, RB=5, js0 | `config/joy_teleop_slow.yaml`, params.yaml |
+| 조이스틱 축·버튼 번호, device_id | axes[1] 속도, axes[3] 조향, LB=4, RB=5 (11/25 확인), deadzone 0.15 (미확정) | `config/joy_teleop_slow.yaml`, params.yaml |
 | 차 앞·뒤 길이 | 0.446 / 0.122 (사양값 대칭 가정) | `config/params.yaml` vehicle |
 | ROS_DOMAIN_ID | 0 | 터미널 |
