@@ -19,6 +19,8 @@ deadman_gate:
     joy_timeout: 0.3             # [s] /joy 가 이만큼 안 오면 정지 (joy autorepeat 20 Hz = 6개분). 11/24 0.5 → 0.3
     cmd_timeout: 0.3
     rate: 50.0
+    max_speed: 0.5               # [m/s] 자율주행 최종 상한 (카메라·LiDAR 공통, 첫 실차 0.5). 1.0 까지만 올릴 수 있음(코드 HARD_MAX_SPEED)
+                                 #   실행 중: ros2 param set /deadman_gate max_speed 0.8. LB 사람 조종에는 적용 안 됨
 
 mode_manager:
   ros__parameters:
