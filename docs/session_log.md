@@ -103,3 +103,14 @@
 - 비교만, 값 변경 없음: 11/16 LiDAR 는 공식 TEA.yaml 로 실행 (우리와 range_min 0.01/0.15 만 다름). `manual_drive/steering_trim.json` −0.10 →
   servo 중립 0.4304 이면 조향 한계 계산값 왼쪽 13.2°·오른쪽 19.8° (실측 필요)
 - 날짜 다시 정정: LiDAR 로 `/scan` 을 받은 날·무효 점 관찰 11/19 → **11/16** (사람 확인, Jetson 실행 로그도 11/16 뿐). 차량 치수 실측일 11/19 는 그대로
+
+### 통합 launch·속도 상한 — 2026-11-25 (브랜치 lidar/integrate-launch, 노트북 시험만, 실차 전)
+- 추가: `deadman_gate.max_speed` **0.5** (자율주행 최종 상한, 카메라·LiDAR 공통, 전·후진). launch `max_speed:=` 또는 `ros2 param set` 으로 1.0 까지.
+  시작 값이 1.0 초과면 1.0, 음수·NaN 이면 0. 실행 중 1.0 초과는 거부. 속도·조향이 NaN·inf 면 정지. `/drive` 에는 속도·조향만 넘김.
+  LB 사람 조종에는 적용 안 됨 (`joy_teleop_slow.yaml` scale 1.0)
+- 추가: `team1_all_launch.py` = car_bringup + 카메라 드라이버 + team1_launch. 카메라 노드 이름·토픽은 인자 (`vision_*`, `image_topic`, `camera_*`)
+- 바꾼 것: car_bringup `joy_config` 기본값 = `joy_teleop_slow.yaml` (f1tenth 기본은 조향 축 2·5 m/s).
+  카메라 노드의 `/drive`·`/drive_auto`·`/ackermann_cmd`·`/ackermann_drive` 발행은 `/drive_vision` 으로 리매핑 (deadman_gate 우회 방지).
+  `lidar_exec:=''` 는 ros2 launch 문법 오류 → `use_gap:=false`
+- 결과 (노트북, 가짜 /joy·/drive_vision 1.5 m/s): RB 누름 → 0.5, `max_speed:=0.8` → 0.8, `3.0` → 1.0, RB 뗌 → 0, NaN → 0
+- 아직: 실차 노드(f1tenth_stack·카메라·LiDAR)와 함께 띄우기. 지금 `lane_follow` 는 차선 인식이 TODO 라 명령을 안 보냄 → VISION 구간에서 정지
