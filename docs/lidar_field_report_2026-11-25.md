@@ -50,7 +50,9 @@ Jetson의 YDLiDAR TEA 수집, F710 정지 동작, 2 m 직진을 확인했다. �
 | --- | --- |
 | `lidar_static_20261125_143711` | 센서 초기 정지 기준 |
 | `lidar_box_duct_d200_20261125_151120` | 배치를 다시 잰 2 m 정지 기준 |
+| `lidar_box_duct_d150_20261125_151016`, `lidar_box_duct_d120_20261125_151217`, `lidar_box_duct_d100_20261125_151345` | 1.5 m, 1.2 m, 1.0 m 정지 기준 |
 | `lidar_box_duct_d080_20261125_151448`, `lidar_box_duct_d060_20261125_151658` | 장애물 가까운 구간의 원본 스캔 비교 |
+| `lidar_box_duct_bottle_bare_20261125_153042` | 기존 포장 상태의 생수 앞면 관측 재확인 |
 | `lidar_face_d095_20261125_154328` | 약 95 cm 배치, 유효 틈이 간헐적으로 끊기는 경우 |
 | `lidar_curve_left_entry_20261125_160348`, `lidar_curve_left_mid_20261125_160443` | 좌커브 입구와 중앙의 정지 비교 |
 | `lidar_single_obstacle_20261125_164231` | 첫 LiDAR 주행과 자동 정지. `/scan`, `/drive_auto`, `/drive`, `/joy`, `/odom`, 모터 및 서보 포함 |
@@ -61,8 +63,13 @@ Jetson에서 ROS 2 Humble을 source하고 저장소 루트에서 실행한다. �
 
 ```bash
 trial_bag="$HOME/bags/lidar_single_obstacle_20261125_164231"
+blocked_bag="$HOME/bags/lidar_single_full_block_20261125_165815"
 ros2 bag info "$trial_bag"
 python3 sim_tools/scan_holes.py "$trial_bag" --fov 120
+python3 sim_tools/replay_lidar_field.py "$trial_bag"
+python3 sim_tools/replay_lidar_field.py --expect-blocked "$blocked_bag"
 ```
+
+`replay_lidar_field.py`는 `/scan`과 녹화된 `/drive_auto`만 읽는다. 비교 기준에도 현장에서 사용한 관측 앞면 보완과 `stop_without_gap`을 적용한다. `stop_without_gap`의 기본값은 `false`이며, 보정 분기는 재생 도구 안에 있다.
 
 현장 보정 코드를 다시 보려면 Jetson의 `~/.cache/codex-camera-session/obstacle-fallback-run.JUMfVk/`에서 `bench/replay_cases.py`의 `analyze_trial_gap`, `bench/obstacle_preflight.py`, `jetson-straight-trial.py`의 장애물 시험 경로를 확인한다. 캐시가 정리된 경우에도 위의 판정 조건을 사용해 녹화를 재분석할 수 있다. 마지막 재시험 로그는 `~/.cache/codex-camera-session/obstacle-trial.wb4EoA/obstacle.log`에 기록하도록 시작했다.

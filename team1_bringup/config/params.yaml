@@ -2,11 +2,11 @@
 # 바꿀 때마다 docs/session_log.md 에 "무엇을, 왜, 결과" 기록!
 
 # 차량 치수 (노드가 아니라 시뮬 평가 sim_tools/eval_gap_follow.py 가 읽음. 뒷축 기준)
-# Traxxas Slash 4X4 기본 차체(앞으로 튀어나온 부품 없음). 전체 길이 0.568 m = 제품 사양값(Traxxas 568mm), 실측 아님 (11/22)
+# 현장 줄자 측정 (11/25). 앞 범퍼까지의 거리는 근삿값.
 vehicle:
   ros__parameters:
-    car_front: 0.446             # [m] 뒷축→앞 범퍼. ⚠ 앞뒤 대칭 가정값 → TODO: 앞쪽 실측해서 바꿀 것
-    car_rear: 0.122              # [m] 뒷축→뒤 범퍼 (= 0.568 - car_front)
+    car_front: 0.400             # [m] 뒷축→앞 범퍼, 약 40 cm
+    car_rear: 0.135              # [m] 뒷축→뒤 범퍼, 13.5 cm
     car_width: 0.31              # [m] 실측 (11/19). gap_follow.car_width 와 같게 유지
     wheelbase: 0.33              # [m] 실측 (11/19)
 

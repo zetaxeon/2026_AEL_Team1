@@ -391,6 +391,17 @@ def test_all_invalid_stops():
     assert speed == 0.0 and not dbg['ok']
 
 
+def test_stop_without_gap_only_stops_when_no_gap_is_selected():
+    ang, inc = scan_geom(**SIM)
+    cfg = GapFollowConfig(stop_without_gap=True, use_disparity=False)
+    _, speed, dbg = compute_drive(np.full(len(ang), 0.8), ang[0], inc, cfg)
+    assert dbg['fallback'] and speed == 0.0
+
+    ranges, _, inc = make_scan(SIM, corridor(1.0), tea_blind=False)
+    _, speed, dbg = compute_drive(ranges, SIM['angle_min'], inc, cfg)
+    assert dbg['ok'] and speed > 0.0
+
+
 def test_scan_half_fov_blocks_rear_body_points():
     """TEA ±180°: 차 뒤쪽 부품(±150°, 0.2 m)이 잡혀도 scan_half_fov 135° 밖이라 무시."""
     r, ang, inc = make_scan(REAL, corridor(1.0), tea_blind=False)
