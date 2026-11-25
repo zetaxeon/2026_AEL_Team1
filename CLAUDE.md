@@ -4,7 +4,11 @@ F1TENTH 1조. 구간1 카메라 차선(`lane_follow` → `/drive_vision`), 구�
 `mode_manager` 가 둘 중 하나를 `/drive` 로 넘김. ROS2 Humble, `colcon build --symlink-install` (워크스페이스 루트에서).
 
 ## 규칙
-- 혼자 쓰는 레포: main 에서 바로 작업. 커밋은 작업 단위로 나눠서
+- 브랜치 (11/25 부터 2명이 같이 씀):
+  - `main` = 차에서 돌아가는 버전. **직접 작업(커밋·push) 금지**, 아래 브랜치에서 확인한 것만 합침
+  - `camera/lane-follow` = 카메라 담당용 (`lane_follow`)
+  - `lidar/integrate-launch` = LiDAR 담당용 (`gap_follow`, 통합 launch, 속도 상한, 문서)
+  - 작업 전 `git branch --show-current` 로 확인. 상대 브랜치에 커밋·push 하지 않음. 커밋은 작업 단위로 나눠서
 - 시스템 패키지(apt, pip, 특히 numpy) 설치·변경 전 반드시 사람에게 확인
 - 파라미터는 전부 `team1_bringup/config/*.yaml`. 실수는 소수점 표기(1.0). 바꾸면 `docs/session_log.md` 에 기록
 - 실차 첫 주행 `max_speed` 1.0 이하. 실측(11/19): wheelbase 0.33, 차폭 0.31, 최대 조향 약 24°, LiDAR 뒷축 앞 0.29 m·높이 0.13 m. 

@@ -294,7 +294,7 @@ ros2 run gap_follow gap_follow_node --ros-args \
 ## 끝나고
 
 - [ ] `docs/session_log.md` 에 회차 기록 (RB 번호, VESC offset·servo 한계·포트, LiDAR IP·frame·방향, 최대 조향각, car_front/rear, ③⑥⑦ 결과)
-- [ ] 바뀐 파일 커밋·push (main)
+- [ ] 바뀐 파일 커밋·push (`lidar/integrate-launch`. main 에 직접 하지 않음)
   ```bash
   cd ~/team1_ws/src/2026_AEL_Team1 && git add -A team1_bringup docs sim_tools/results && git commit -m "실차 11/25: <요약>" && git push
   ```
