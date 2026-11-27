@@ -16,8 +16,12 @@
   - VISION 이고 카메라 구간 안이면 통로 중심선 pure pursuit (lane_follow 대용,
     lookahead/wheelbase = params.yaml lane_follow, 속도 --follow-speed)
   - VISION 인데 카메라 구간 밖이면 차선이 없으므로 gap follow 유지 + mode_drops 기록
-  - 제어 --rate Hz (실차 LiDAR 20Hz), 물리 step 0.01s
-  - 강건성 옵션: --range-noise σ[m], --dropout 비율(0으로 바꿈, --dropout-mode random|burst|grid), --delay 제어 지연[s]
+  - 제어 --rate Hz (실차 LiDAR 20Hz), 물리 step --dt (기본 0.005 s. 0.01 은 질량 5 kg 모델에서 저속 발산)
+  - 강건성 옵션: --range-noise σ[m], --dropout 비율(0으로 바꿈, --dropout-mode random|burst|grid|edge), --delay 제어 지연[s]
+    edge: 모서리 먼 쪽 연속 누락 (실차 11/25 관찰 재현). --dropout = 모서리마다 구멍 확률, --dropout-burst = 평균 길이[점]
+    --bg-dropout 비율 / --bg-burst 평균 길이: 벽면 짧은 구멍을 추가로 겹침. 실측 덕트 값 (sim_tools/corner_holes.py, 11/25 bag):
+      모서리 구멍 확률 1.0, 길이 평균 13·90 % 22·최대 26 (시뮬 점) → --dropout 1.0 --dropout-mode edge --dropout-burst 13|16
+      벽면 구멍 점 비율 0.15·평균 1.6 점 → --bg-dropout 0.15 --bg-burst 1.6
   - 상자별 최소 벽 거리 box1~3_clear: 상자 중심 ±0.6 m 진행 구간
   - 지표: 전체 최소 벽 거리(min_clearance) + 전환 구간(전환 후 --transition-len m) 최소 벽 거리(trans_min_clearance).
     벽 거리는 맵 해상도(0.02 m) 단위로 계산됨
@@ -198,10 +202,35 @@ OFF_TRACK_MARGIN = 0.25   # [m] 차 중심이 통로 가장자리에서 이만�
 # 상자별 최소 벽 거리: 차체 중앙(뒷축 + FOOT_X)이 상자 중심 ± BOX_WINDOW 일 때 (set_vehicle 에서 계산)
 
 
-def dropout_mask(rng, n, frac, mode='random', burst=5.0):
+EDGE_JUMP = 0.3   # [m] edge 모드: 이웃 거리 차가 이보다 크면 모서리 (깨끗한 시뮬 스캔 기준)
+
+
+def edge_dropout_mask(rng, scan, prob, mean_len, jump=EDGE_JUMP):
+    """edge 모드: 모서리(이웃 거리 차 > jump)마다 확률 prob 로 먼 쪽 빔 L 개를 0 으로.
+    L ~ 균등[0.5·mean_len, 1.5·mean_len] (스캔마다 달라짐 = 깜빡임). 실차 11/25 관찰: 상자 모서리 옆·먼 벽 경계가 연속 누락."""
+    r = np.asarray(scan, dtype=float)
+    n = r.size
+    mask = np.zeros(n, bool)
+    k = np.flatnonzero(np.abs(np.diff(r)) > jump)
+    lo, hi = max(1, int(round(0.5 * mean_len))), max(1, int(round(1.5 * mean_len)))
+    for c in k:
+        if rng.random() >= prob:
+            continue
+        L = int(rng.integers(lo, hi + 1))
+        if r[c + 1] > r[c]:             # c+1 쪽이 멀다 → c+1 부터 위로
+            mask[c + 1:min(n, c + 1 + L)] = True
+        else:                           # c 쪽이 멀다 → c 부터 아래로
+            mask[max(0, c + 1 - L):c + 1] = True
+    return mask
+
+
+def dropout_mask(rng, n, frac, mode='random', burst=5.0, scan=None):
     """누락 점(→ 0) 마스크. 실측 TEA 패턴(구멍 길이 분포)은 bag 확보 후 sim_tools/scan_holes.py 로 확인해서 고를 것.
     random: 점마다 독립 frac / burst: 길이 ~ 기하분포(평균 burst) 인 구멍을 비율 frac 이 되도록 /
-    grid: 주기 round(1/frac) 마다 같은 인덱스(매 스캔 같은 각도가 빠짐)."""
+    grid: 주기 round(1/frac) 마다 같은 인덱스(매 스캔 같은 각도가 빠짐) /
+    edge: 모서리 먼 쪽 연속 누락 (frac = 모서리마다 구멍 확률, burst = 평균 길이 [점]), scan 필요."""
+    if mode == 'edge':
+        return edge_dropout_mask(rng, scan, frac, burst)
     if mode == 'random':
         return rng.random(n) < frac
     mask = np.zeros(n, bool)
@@ -252,7 +281,7 @@ def run_once(env, m, cfg, run, a, record=None):
 
     ang_inc = SCAN_FOV / (SCAN_N - 1)
     ang_min = -SCAN_FOV / 2
-    dt = 0.01
+    dt = a.dt
     ctrl_every = max(1, int(round(1.0 / (a.rate * dt))))
     delay_steps = int(round(a.delay / dt))
     cmd_queue = deque()                 # (적용 시각 step, steer, speed)
@@ -295,8 +324,14 @@ def run_once(env, m, cfg, run, a, record=None):
             scan = np.asarray(obs['scans'][0], dtype=float).copy()
             if a.range_noise > 0:
                 scan += rng.normal(0.0, a.range_noise, scan.size)
-            if a.dropout > 0:
-                scan[dropout_mask(rng, scan.size, a.dropout, a.dropout_mode, a.dropout_burst)] = 0.0
+            if a.dropout > 0 or a.bg_dropout > 0:
+                drop = np.zeros(scan.size, bool)
+                if a.dropout > 0:
+                    drop |= dropout_mask(rng, scan.size, a.dropout, a.dropout_mode, a.dropout_burst,
+                                         scan=scan)
+                if a.bg_dropout > 0:        # 벽면 짧은 구멍 (edge 와 함께 쓰는 용도)
+                    drop |= dropout_mask(rng, scan.size, a.bg_dropout, 'burst', a.bg_burst)
+                scan[drop] = 0.0
             prev_mode = sw.mode
             mode = sw.update(*wall_sides(scan, ang_min, ang_inc, mm))
             if prev_mode == VISION and mode == LIDAR:
@@ -433,12 +468,18 @@ def main():
     ap.add_argument('--timeout', type=float, default=300.0,
                     help='[s] 주행 1회 최대 시뮬 시간 (공지: 3바퀴 최대 5분)')
     ap.add_argument('--rate', type=float, default=20.0, help='[Hz] 제어 주기 (실차 LiDAR 20Hz)')
+    ap.add_argument('--dt', type=float, default=0.005,
+                    help='[s] 물리 step. 0.005 기본: 하드웨어 팀 모터 모델(m 5 kg, I 그대로)은 0.01 에서 '
+                         '0.50~0.55 m/s 일 때 RK4 발산 (11/27)')
     ap.add_argument('--range-noise', type=float, default=0.0, help='[m] 거리 노이즈 표준편차')
     ap.add_argument('--dropout', type=float, default=0.0, help='점 누락 비율 (0으로 바꿈)')
-    ap.add_argument('--dropout-mode', default='random', choices=['random', 'burst', 'grid'],
+    ap.add_argument('--dropout-mode', default='random', choices=['random', 'burst', 'grid', 'edge'],
                     help='누락 패턴: random 점마다 독립 / burst 연속 구간 묶음(평균 길이 --dropout-burst) / '
                          'grid 일정 간격(매 스캔 같은 인덱스)')
     ap.add_argument('--dropout-burst', type=float, default=5.0, help='burst 모드 평균 구멍 길이 [점]')
+    ap.add_argument('--bg-dropout', type=float, default=0.0,
+                    help='추가 벽면 누락 비율 (burst, --dropout-mode 와 별도로 겹침). 실측 덕트 0.15 (corner_holes.py)')
+    ap.add_argument('--bg-burst', type=float, default=1.6, help='--bg-dropout 평균 구멍 길이 [점] (실측 덕트 1.6)')
     ap.add_argument('--delay', type=float, default=0.0, help='[s] 제어 지연')
     ap.add_argument('--overrides', default=None)
     ap.add_argument('--set', nargs='*', default=[], metavar='KEY=VAL')
@@ -472,7 +513,7 @@ def main():
         m = load_map(name)
         a._map = name
         env = gym.make('f110_gym:f110-v0', map=m['base'], map_ext='.png', num_agents=1,
-                       timestep=0.01, lidar_dist=LIDAR_DIST)
+                       timestep=a.dt, lidar_dist=LIDAR_DIST)
         # gym 내장 TTC 충돌(속도 0으로 멈춤)은 끄고 차 외곽-맵 충돌로만 판정.
         # (TTC 판정은 벽에서 0.18m 떨어져 있어도 충돌로 잡는 경우가 있었음)
         for ag in env.sim.agents:
@@ -484,7 +525,9 @@ def main():
                      overrides=os.path.basename(a.overrides) if a.overrides else '',
                      set=' '.join(a.set), range_noise=a.range_noise,
                      car_front=CAR_FRONT, car_rear=CAR_REAR,
-                     dropout=a.dropout, dropout_mode=a.dropout_mode if a.dropout else '', delay=a.delay, **r)
+                     dropout=a.dropout, dropout_mode=a.dropout_mode if a.dropout else '',
+                     dropout_burst=a.dropout_burst if a.dropout else '', bg_dropout=a.bg_dropout,
+                     dt=a.dt, delay=a.delay, **r)
             rows.append(r)
             print(f"{name} #{run}: {r['result']:9s} lap={r['lap1_time']!s:>7} "
                   f"clear={r['min_clearance']:.3f} steer_rate={r['steer_rate_mean']:.1f}deg/s "

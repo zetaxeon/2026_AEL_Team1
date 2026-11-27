@@ -2,11 +2,11 @@
 # 바꿀 때마다 docs/session_log.md 에 "무엇을, 왜, 결과" 기록!
 
 # 차량 치수 (노드가 아니라 시뮬 평가 sim_tools/eval_gap_follow.py 가 읽음. 뒷축 기준)
-# Traxxas Slash 4X4 기본 차체(앞으로 튀어나온 부품 없음). 전체 길이 0.568 m = 제품 사양값(Traxxas 568mm), 실측 아님 (11/22)
+# 현장 줄자 측정 (11/25). 앞 범퍼까지의 거리는 근삿값.
 vehicle:
   ros__parameters:
-    car_front: 0.446             # [m] 뒷축→앞 범퍼. ⚠ 앞뒤 대칭 가정값 → TODO: 앞쪽 실측해서 바꿀 것
-    car_rear: 0.122              # [m] 뒷축→뒤 범퍼 (= 0.568 - car_front)
+    car_front: 0.400             # [m] 뒷축→앞 범퍼, 약 40 cm
+    car_rear: 0.135              # [m] 뒷축→뒤 범퍼, 13.5 cm
     car_width: 0.31              # [m] 실측 (11/19). gap_follow.car_width 와 같게 유지
     wheelbase: 0.33              # [m] 실측 (11/19)
 
@@ -19,6 +19,8 @@ deadman_gate:
     joy_timeout: 0.3             # [s] /joy 가 이만큼 안 오면 정지 (joy autorepeat 20 Hz = 6개분). 11/24 0.5 → 0.3
     cmd_timeout: 0.3
     rate: 50.0
+    max_speed: 0.5               # [m/s] 자율주행 최종 상한 (카메라·LiDAR 공통, 첫 실차 0.5). 1.0 까지만 올릴 수 있음(코드 HARD_MAX_SPEED)
+                                 #   실행 중: ros2 param set /deadman_gate max_speed 0.8. LB 사람 조종에는 적용 안 됨
 
 mode_manager:
   ros__parameters:
@@ -92,6 +94,8 @@ gap_follow:
     bp_ref: "near"                 # near = min(r_i, r_i+1) | current = r_i+1 (ForzaETH·UNICORN)
     half_width: 0.20               # [m] 모서리 확장 0.20m (차 반폭 0.155m + 여유 약 4.5cm). 실험 4: 0.15/0.20/0.25 중 최소 여유 최대
     car_width: 0.31                # [m] 실측 (11/19)
+    hole_mode: "bridge"            # none | bridge (NaN 구멍 양끝 비교로 모서리 검출) | bridge_fill (+ 구멍을 먼 쪽 값으로). 11/27 시뮬 모서리 누락 none 0/5 → bridge 5/5
+    max_bridge: 30                 # [점] 이 길이 이하 구멍만 건너 비교. 11/27: 20 → 30 (실측 모서리 구멍 90 % 23·최대 27점, d080 틈 101 → 147/147)
 
     # ── 6 틈 선택 ──
     gap_threshold_mode: "fixed"    # fixed: gap_threshold | relative: select 범위 최대 거리(확장 전) × ratio, 하한 min

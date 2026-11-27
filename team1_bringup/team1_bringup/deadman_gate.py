@@ -5,18 +5,22 @@
 출력 : out_topic (기본 /drive) → f1tenth_stack ackermann_mux 의 navigation 입력 (우선순위 10)
 
 rate Hz 로 계속 발행: 통과면 마지막 명령, 아니면 정지(속도 0·조향 0).
+통과할 때도 속도는 ±max_speed (기본 0.5, 파라미터로 최대 1.0) 로 자르고, 속도·조향이 NaN·inf 면 정지.
 → 버튼을 떼거나, joy 가 끊기거나(joy_timeout), 명령이 끊기면(cmd_timeout) 정지.
-사람 조종(LB, /teleop 우선순위 100)은 이 노드와 상관없이 항상 우선.
+사람 조종(LB, /teleop 우선순위 100)은 이 노드와 상관없이 항상 우선 (max_speed 도 적용 안 됨 → joy_teleop_slow.yaml scale).
 
   ros2 run team1_bringup deadman_gate --ros-args -p button:=5
 """
 
 import rclpy
 from ackermann_msgs.msg import AckermannDriveStamped
+from rcl_interfaces.msg import SetParametersResult
 from rclpy.node import Node
+from rclpy.parameter import Parameter
 from sensor_msgs.msg import Joy
 
-from team1_bringup.deadman_logic import button_pressed, decide
+from team1_bringup.deadman_logic import (HARD_MAX_SPEED, button_pressed, decide, limit_drive,
+                                         sanitize_max_speed, valid_max_speed)
 
 
 class DeadmanGate(Node):
@@ -29,10 +33,18 @@ class DeadmanGate(Node):
         p('joy_timeout', 0.3)       # [s] joy autorepeat 20 Hz 라 누르고 있으면 계속 옴 (6개분 여유)
         p('cmd_timeout', 0.3)       # [s]
         p('rate', 50.0)             # [Hz]
+        p('max_speed', 0.5)         # [m/s] 자율주행 최종 상한. 0 ~ HARD_MAX_SPEED(1.0)
         g = lambda n: self.get_parameter(n).value
         self.button = int(g('button'))
         self.joy_timeout = float(g('joy_timeout'))
         self.cmd_timeout = float(g('cmd_timeout'))
+
+        want = float(g('max_speed'))
+        self.max_speed = sanitize_max_speed(want)
+        if not valid_max_speed(want):
+            self.get_logger().error(
+                f'max_speed {want} 은 0 ~ {HARD_MAX_SPEED} 밖 → {self.max_speed} 로 사용')
+        self.add_on_set_parameters_callback(self._on_params)
 
         self.joy_time = None
         self.pressed = False
@@ -46,10 +58,24 @@ class DeadmanGate(Node):
         self.create_timer(1.0 / float(g('rate')), self._tick)
         self.get_logger().info(
             f"deadman_gate: buttons[{self.button}] 누르는 동안만 {g('in_topic')} → {g('out_topic')}, "
-            f"떼면 정지 (joy_timeout {self.joy_timeout}s, cmd_timeout {self.cmd_timeout}s)")
+            f"떼면 정지 (joy_timeout {self.joy_timeout}s, cmd_timeout {self.cmd_timeout}s), 속도 상한 {self.max_speed:.2f} m/s")
 
     def _now(self):
         return self.get_clock().now().nanoseconds * 1e-9
+
+    def _on_params(self, params):
+        new = None
+        for p in params:
+            if p.name != 'max_speed':
+                continue
+            if p.type_ != Parameter.Type.DOUBLE or not valid_max_speed(p.value):
+                return SetParametersResult(
+                    successful=False, reason=f'max_speed 는 0.0 ~ {HARD_MAX_SPEED} 실수')
+            new = p.value
+        if new is not None:
+            self.get_logger().warn(f'속도 상한 {self.max_speed:.2f} → {new:.2f} m/s')
+            self.max_speed = new
+        return SetParametersResult(successful=True)
 
     def _on_joy(self, msg):
         self.joy_time = self._now()
@@ -64,7 +90,9 @@ class DeadmanGate(Node):
                             self.joy_timeout, self.cmd_timeout)
         out = AckermannDriveStamped()
         if ok:
-            out.drive = self.cmd.drive
+            d = self.cmd.drive      # 속도·조향만 넘김
+            out.drive.speed, out.drive.steering_angle = limit_drive(
+                d.speed, d.steering_angle, self.max_speed)
         out.header.stamp = self.get_clock().now().to_msg()
         out.header.frame_id = 'base_link'
         self.pub.publish(out)

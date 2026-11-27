@@ -2,7 +2,33 @@
 
 버튼을 누르고 있고(joy 메시지가 joy_timeout 안에 계속 오고), 자율주행 명령이 cmd_timeout 안이면 → 그 명령을 통과.
 그 밖(버튼 뗌 / joy 끊김 / 명령 끊김 / 버튼 번호가 joy 범위 밖)은 → 정지(속도 0, 조향 0).
+
+속도 상한: limit_drive 가 통과시키는 속도를 ±max_speed 로 자른다. max_speed 자체는 HARD_MAX_SPEED 를 못 넘는다.
 """
+
+import math
+
+HARD_MAX_SPEED = 1.0    # [m/s] 파라미터로도 넘을 수 없는 한계 (실차 첫 주행 규칙 1.0 이하)
+
+
+def valid_max_speed(value):
+    """max_speed 파라미터로 쓸 수 있는 값인지 (유한, 0 ~ HARD_MAX_SPEED)."""
+    return math.isfinite(value) and 0.0 <= value <= HARD_MAX_SPEED
+
+
+def sanitize_max_speed(value):
+    """시작할 때 쓰는 상한. 너무 크면 HARD_MAX_SPEED, NaN·inf·음수면 0(정지)."""
+    if not math.isfinite(value) or value < 0.0:
+        return 0.0
+    return min(value, HARD_MAX_SPEED)
+
+
+def limit_drive(speed, steer, max_speed):
+    """(속도, 조향). 속도는 ±max_speed 로 자름(후진 포함). 속도·조향이 NaN·inf 면 정지 (0, 0)."""
+    if not (math.isfinite(speed) and math.isfinite(steer)):
+        return 0.0, 0.0
+    lim = sanitize_max_speed(max_speed)
+    return max(-lim, min(lim, speed)), steer
 
 
 def button_pressed(buttons, index):

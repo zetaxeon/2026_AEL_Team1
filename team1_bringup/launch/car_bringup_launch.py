@@ -29,11 +29,22 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
+
+
+def _deadman(context):
+    """max_speed 인자를 줬을 때만 params.yaml 값을 덮어씀."""
+    lc = LaunchConfiguration
+    params = [lc('team_params')]
+    if lc('max_speed').perform(context) != '':
+        params.append({'max_speed': ParameterValue(lc('max_speed'), value_type=float)})
+    return [Node(package='team1_bringup', executable='deadman_gate', name='deadman_gate', output='screen',
+                 parameters=params, condition=IfCondition(lc('use_deadman')))]
 
 
 def generate_launch_description():
@@ -48,6 +59,10 @@ def generate_launch_description():
                               description='deadman_gate (RB 누르는 동안만 /drive_auto → /drive). 끄지 말 것'),
         DeclareLaunchArgument('team_params', default_value=os.path.join(team, 'config', 'params.yaml'),
                               description='deadman_gate 파라미터(button 등)가 있는 파일'),
+        DeclareLaunchArgument('max_speed', default_value='',
+                              description='[m/s] 자율주행 최종 상한. 비우면 params.yaml (0.5). 최대 1.0'),
+        DeclareLaunchArgument('joy_config', default_value=os.path.join(team, 'config', 'joy_teleop_slow.yaml'),
+                              description='f1tenth_stack 기본값은 조향 축 2·5 m/s 라 쓰지 않음'),
         DeclareLaunchArgument('lidar_params', default_value=os.path.join(team, 'config', 'lidar_tea.yaml')),
         DeclareLaunchArgument('laser_frame', default_value='laser_frame',
                               description='lidar_tea.yaml frame_id 와 같게. TODO 현장 확인'),
@@ -70,9 +85,7 @@ def generate_launch_description():
     except Exception:  # noqa: BLE001  데스크탑 등 f1tenth_stack 없는 곳
         print('[car_bringup] f1tenth_stack 없음 → use_base 무시')
 
-    acts.append(Node(
-        package='team1_bringup', executable='deadman_gate', name='deadman_gate', output='screen',
-        parameters=[lc('team_params')], condition=IfCondition(lc('use_deadman'))))
+    acts.append(OpaqueFunction(function=_deadman))
     acts.append(Node(
         package='ydlidar_ros2_driver', executable='ydlidar_ros2_driver_node',
         name='ydlidar_ros2_driver_node', output='screen', emulate_tty=True,
