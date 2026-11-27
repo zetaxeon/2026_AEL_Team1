@@ -9,6 +9,8 @@ algorithm
     3 중간값 필터    nan_median_filter   NaN 무시
     4 ROI          roi_slices          safety ±safety_fov_deg (5·7단계), select ±select_fov_deg (6단계)
     5 끊김점+확장    find_breakpoints + extend_corners   (use_disparity, disparity_mode fixed|adaptive)
+                    hole_mode: none | bridge (NaN 구멍 양끝을 비교해 모서리 검출) |
+                               bridge_fill (bridge + 구멍을 먼 쪽 값으로 채움)  — find_hole_edges
     6 틈 선택       gap_threshold_value + find_gaps + select_gap + choose_target
                     틈 기준 fixed|relative·실제 폭(m)·target_mode
     7 속도          speed_improved      (use_speed_control) 조향각·정면 거리·측면 거리
@@ -42,6 +44,7 @@ DISPARITY_MODES = ('fixed', 'adaptive')
 BP_REFS = ('near', 'current')
 TARGET_MODES = ('furthest', 'center', 'balanced')
 GAP_THRESHOLD_MODES = ('fixed', 'relative')
+HOLE_MODES = ('none', 'bridge', 'bridge_fill')
 
 
 @dataclass
@@ -79,6 +82,9 @@ class GapFollowConfig:
     bp_ref: str = 'near'                 # adaptive 기준 거리: near=min(r_i, r_i+1) | current=r_i+1 (ForzaETH/UNICORN: 현재 점)
     half_width: float = 0.20             # [m] 모서리 확장 0.20m (차 반폭 0.155m + 여유 약 4.5cm), 먼 쪽으로 덮음. 시뮬 b0.4 최소 여유 최대(4 cm)
     car_width: float = 0.31              # [m] 실측 (11/19). 측면 거리 계산에 사용
+    # 실차 TEA: 모서리 옆이 연속으로 0(→NaN)이라 이웃 비교로는 모서리를 못 잡음 (docs 11/25 관찰)
+    hole_mode: str = 'none'              # none | bridge: 구멍 양끝 비교로 모서리 검출 | bridge_fill: + 구멍을 먼 쪽 값으로 채움
+    max_bridge: int = 20                 # [점] 이 길이 이하 NaN 구멍만 건너 비교 (길면 사이에 물체가 숨을 수 있어 모름 유지)
 
     # ── 6 틈 선택 ──
     gap_threshold_mode: str = 'fixed'    # fixed: gap_threshold | relative: select 범위 최대 거리 × ratio (≥ min)
@@ -122,11 +128,12 @@ class GapFollowConfig:
         """문자열 선택값 확인. 잘못되면 ValueError."""
         for name, allowed in (('algorithm', ALGORITHMS), ('disparity_mode', DISPARITY_MODES),
                               ('bp_ref', BP_REFS), ('target_mode', TARGET_MODES),
-                              ('gap_threshold_mode', GAP_THRESHOLD_MODES)):
+                              ('gap_threshold_mode', GAP_THRESHOLD_MODES),
+                              ('hole_mode', HOLE_MODES)):
             if getattr(self, name) not in allowed:
                 raise ValueError(f'{name}={getattr(self, name)!r} (가능: {"|".join(allowed)})')
-        if self.max_fill_gap < 0 or self.median_window < 1:
-            raise ValueError('max_fill_gap >= 0, median_window >= 1')
+        if self.max_fill_gap < 0 or self.median_window < 1 or self.max_bridge < 1:
+            raise ValueError('max_fill_gap >= 0, median_window >= 1, max_bridge >= 1')
         return self
 
     @property
@@ -393,20 +400,59 @@ def find_breakpoints(r, angle_increment, mode='adaptive', threshold=0.3,
     return np.flatnonzero(ok & corner)
 
 
+def find_hole_edges(r, max_bridge, threshold=0.3):
+    """NaN 구멍을 건너 양끝 유효점 (i, j) 를 비교해 모서리인 쌍만 반환 (i 배열, j 배열, j > i + 1).
+
+    실차 TEA 는 상자 모서리 옆 빔이 연속으로 0 → NaN 이 되어, find_breakpoints(이웃 비교)는 상자–벽 경계를
+    건너뛴다. 구멍 길이 ≤ max_bridge 이고 양끝이 모두 유효할 때만 비교 (긴 구멍은 사이에 물체가 숨을 수 있음).
+    기준: |r_j − r_i| > threshold (fixed). adaptive 식은 각도가 벌어질수록(구멍이 길수록) d_max 가 커져
+    먼 상자(예 2.0 m vs 벽 3.6 m, 구멍 5°)의 모서리를 놓치므로 쓰지 않는다. 기울어진 벽을 모서리로 오인하면
+    확장이 더 덮는 쪽(보수적)이다."""
+    r = np.asarray(r, dtype=float)
+    empty = np.zeros(0, int)
+    if r.size < 3:
+        return empty, empty
+    starts, ends = _runs(np.isnan(r))
+    ok = (starts > 0) & (ends < r.size) & ((ends - starts) <= max_bridge)
+    i, j = starts[ok] - 1, ends[ok]
+    if i.size == 0:
+        return empty, empty
+    a, b = r[i], r[j]
+    with np.errstate(invalid='ignore'):
+        keep = np.isfinite(a) & np.isfinite(b) & (np.abs(b - a) > threshold)
+    return i[keep], j[keep]
+
+
+def fill_holes_far(r, i, j):
+    """(i, j) 사이 구멍을 양끝 중 먼 값으로 채운 복사본 (bridge_fill). 가까운 쪽은 extend 가 다시 덮는다."""
+    out = np.asarray(r, dtype=float).copy()
+    for a, b in zip(np.asarray(i), np.asarray(j)):
+        out[a + 1:b] = max(out[a], out[b])
+    return out
+
+
 def extend_corners(r, corners, angle_increment, half_width):
     """모서리마다 가까운 쪽 거리 r_near 로 먼 쪽 방향 n = ceil(atan(half_width/r_near)/Δφ) 점을 덮어씀.
     판단은 원본 r, 결과는 복사본. np.fmin 으로 더 가까운 값만 유지 (NaN 은 r_near 로 채워짐 = 보수적)."""
+    k = np.asarray(corners, dtype=int)
+    return extend_corner_pairs(r, k, k + 1, angle_increment, half_width)
+
+
+def extend_corner_pairs(r, i, j, angle_increment, half_width):
+    """모서리 쌍 (i, j) (j > i, 사이는 NaN 구멍일 수 있음) 마다 가까운 쪽 r_near 로 먼 쪽 n 점을 덮어씀.
+    i 쪽이 가까우면 i+1 부터 위로 n 점, j 쪽이 가까우면 j−1 부터 아래로 n 점 (구멍 포함).
+    j = i+1 이면 extend_corners 와 같다."""
     r = np.asarray(r, dtype=float)
     out = r.copy()
-    if len(corners) == 0:
+    if len(i) == 0:
         return out
-    k = np.asarray(corners)
-    a, b = r[k], r[k + 1]
+    i, j = np.asarray(i, dtype=int), np.asarray(j, dtype=int)
+    a, b = r[i], r[j]
     near = np.fmin(a, b)
     beams = np.ceil(np.arctan2(half_width, np.maximum(near, 0.05)) / angle_increment).astype(int)
-    rising = b > a                       # i+1 쪽이 멀다 → i+1 부터 위로 덮음
-    start = np.where(rising, k + 1, k - beams + 1)
-    end = np.where(rising, k + 1 + beams, k + 1)
+    rising = b > a                       # j 쪽이 멀다 → i+1 부터 위로 덮음
+    start = np.where(rising, i + 1, j - beams)
+    end = np.where(rising, i + 1 + beams, j)
     idx = np.arange(r.size)
     cover = (idx[None, :] >= start[:, None]) & (idx[None, :] < end[:, None])
     ext = np.where(cover, near[:, None], np.inf).min(axis=0)
@@ -518,14 +564,22 @@ def compute_drive_improved(ranges, angle_min, angle_increment, cfg, range_max=np
         return 0.0, 0.0, dbg
 
     # [5] 끊김점 + 확장 (safety 범위)
+    hole_i = np.zeros(0, int)
     if cfg.use_disparity:
-        corners = find_breakpoints(pre, inc, cfg.disparity_mode, cfg.disparity_threshold,
-                                   cfg.lambda_deg, cfg.sigma, cfg.bp_ref)
-        ext = extend_corners(pre, corners, inc, cfg.half_width)
+        bp = (cfg.disparity_mode, cfg.disparity_threshold, cfg.lambda_deg, cfg.sigma, cfg.bp_ref)
+        corners = find_breakpoints(pre, inc, *bp)
+        ci, cj = corners, corners + 1
+        base = pre
+        if cfg.hole_mode != 'none':
+            hole_i, hole_j = find_hole_edges(pre, cfg.max_bridge, cfg.disparity_threshold)
+            ci, cj = np.r_[ci, hole_i], np.r_[cj, hole_j]
+            if cfg.hole_mode == 'bridge_fill':
+                base = fill_holes_far(pre, hole_i, hole_j)
+        ext = extend_corner_pairs(base, ci, cj, inc, cfg.half_width)
     else:
         corners = np.zeros(0, int)
         ext = pre
-    dbg.update(ext=ext, breakpoints=s0 + corners)
+    dbg.update(ext=ext, breakpoints=s0 + corners, hole_edges=s0 + hole_i)
 
     # [6] 틈 선택 (select 범위)
     sel = ext[c0:c1]

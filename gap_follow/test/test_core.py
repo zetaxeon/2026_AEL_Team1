@@ -409,3 +409,89 @@ def test_validate_rejects_bad_choice():
     with pytest.raises(ValueError):
         GapFollowConfig(target_mode='middle').validate()
     GapFollowConfig().validate()
+
+
+# ───────────────────────── 구멍 건너 모서리 (hole_mode, 실차 TEA 모서리 누락) ─────────────────────────
+
+from gap_follow.core import extend_corner_pairs, fill_holes_far, find_hole_edges  # noqa: E402
+
+INC = np.deg2rad(0.25)
+
+
+def _box_hole_wall(n_box=40, n_hole=8, n_wall=200, box=0.8, wall=3.6):
+    """[상자 0.8 m … | NaN 구멍 | 벽 3.6 m …] — 실차 11/25 스캔처럼 모서리 먼 쪽이 연속 누락."""
+    return np.r_[np.full(n_box, box), np.full(n_hole, np.nan), np.full(n_wall, wall)]
+
+
+def test_neighbor_breakpoints_miss_corner_behind_hole():
+    r = _box_hole_wall()
+    assert find_breakpoints(r, INC).size == 0            # 이웃 쌍이 전부 NaN 을 끼고 있음
+
+
+def test_hole_edges_find_corner_across_hole():
+    r = _box_hole_wall()
+    i, j = find_hole_edges(r, max_bridge=20)
+    assert list(i) == [39] and list(j) == [48]
+
+
+def test_hole_edges_respect_max_bridge_and_flat_walls():
+    assert find_hole_edges(_box_hole_wall(n_hole=25), max_bridge=20)[0].size == 0
+    flat = np.r_[np.full(40, 2.0), np.full(8, np.nan), np.full(40, 2.0)]   # 벽 중간 구멍 ≠ 모서리
+    assert find_hole_edges(flat, max_bridge=20)[0].size == 0
+
+
+def test_extend_pairs_matches_extend_corners_for_neighbors():
+    r = np.r_[np.full(50, 0.8), np.full(80, 3.0), np.full(50, 1.0)]
+    k = find_breakpoints(r, INC)
+    assert np.array_equal(extend_corner_pairs(r, k, k + 1, INC, 0.2), extend_corners(r, k, INC, 0.2))
+
+
+def test_bridge_extension_covers_past_hole():
+    r = _box_hole_wall()
+    i, j = find_hole_edges(r, max_bridge=20)
+    ext = extend_corner_pairs(r, i, j, INC, 0.2)
+    beams = int(np.ceil(np.arctan2(0.2, 0.8) / INC))           # 약 57 점 > 구멍 8 점
+    assert np.allclose(ext[40:40 + beams], 0.8)                # 구멍 + 그 너머 벽까지 상자 거리로 덮음
+    assert ext[40 + beams] == pytest.approx(3.6)
+
+
+def test_bridge_fill_frees_hole_longer_than_extension():
+    """먼 상자(2.0 m): 확장 폭 23 점 < 구멍 30 점. bridge 는 남은 구멍을 모름(막힘)으로, bridge_fill 은 벽 거리로."""
+    r = _box_hole_wall(box=2.0, n_hole=30)
+    i, j = find_hole_edges(r, max_bridge=40)
+    assert list(i) == [39] and list(j) == [70]
+    beams = int(np.ceil(np.arctan2(0.2, 2.0) / INC))
+    bridged = extend_corner_pairs(r, i, j, INC, 0.2)
+    filled = extend_corner_pairs(fill_holes_far(r, i, j), i, j, INC, 0.2)
+    assert np.allclose(bridged[40:40 + beams], 2.0) and np.allclose(filled[40:40 + beams], 2.0)
+    assert np.isnan(bridged[40 + beams:70]).all()              # 확장 너머 구멍은 그대로 모름
+    assert np.allclose(filled[40 + beams:70], 3.6)             # 먼 쪽(벽) 값 = 빈 공간
+
+
+def _drive_box_corner(hole_mode, n_hole=10):
+    """정면 왼쪽에 상자(0.8 m), 그 오른쪽 모서리 먼 쪽이 연속 누락된 장면. 목표 각도 반환."""
+    n, amin, amax = SIM['n'], SIM['angle_min'], SIM['angle_max']
+    inc = (amax - amin) / (n - 1)
+    ang = amin + inc * np.arange(n)
+    r = np.full(n, 4.0)
+    box = (ang > np.deg2rad(2)) & (ang < np.deg2rad(40))
+    r[box] = 0.8
+    edge = int(np.flatnonzero(box)[0])                         # 상자 오른쪽 끝 (각도 작은 쪽)
+    r[edge - n_hole:edge] = 0.0                                 # 모서리 먼 쪽 연속 누락
+    cfg = GapFollowConfig(hole_mode=hole_mode, use_steer_rate_limit=False).validate()
+    _, _, dbg = compute_drive(r, amin, inc, cfg)
+    return dbg['alpha'], np.rad2deg(ang[edge])
+
+
+def test_compute_drive_bridge_keeps_target_away_from_hidden_corner():
+    a_none, corner = _drive_box_corner('none')
+    a_bridge, _ = _drive_box_corner('bridge')
+    a_fill, _ = _drive_box_corner('bridge_fill')
+    # 확장으로 상자 모서리에서 목표가 더 멀어진다 (오른쪽 = 각도 감소)
+    assert np.rad2deg(a_bridge) <= np.rad2deg(a_none) + 1e-9
+    assert np.rad2deg(a_fill) <= corner
+
+
+def test_hole_mode_validated():
+    with pytest.raises(ValueError):
+        GapFollowConfig(hole_mode='magic').validate()

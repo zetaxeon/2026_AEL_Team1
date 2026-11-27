@@ -94,6 +94,8 @@ gap_follow:
     bp_ref: "near"                 # near = min(r_i, r_i+1) | current = r_i+1 (ForzaETH·UNICORN)
     half_width: 0.20               # [m] 모서리 확장 0.20m (차 반폭 0.155m + 여유 약 4.5cm). 실험 4: 0.15/0.20/0.25 중 최소 여유 최대
     car_width: 0.31                # [m] 실측 (11/19)
+    hole_mode: "none"              # none | bridge (NaN 구멍 양끝 비교로 모서리 검출) | bridge_fill (+ 구멍을 먼 쪽 값으로). 시뮬 비교 전 기본 none
+    max_bridge: 20                 # [점] 이 길이 이하 구멍만 건너 비교
 
     # ── 6 틈 선택 ──
     gap_threshold_mode: "fixed"    # fixed: gap_threshold | relative: select 범위 최대 거리(확장 전) × ratio, 하한 min

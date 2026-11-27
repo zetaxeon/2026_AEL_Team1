@@ -114,3 +114,14 @@
   `lidar_exec:=''` 는 ros2 launch 문법 오류 → `use_gap:=false`
 - 결과 (노트북, 가짜 /joy·/drive_vision 1.5 m/s): RB 누름 → 0.5, `max_speed:=0.8` → 0.8, `3.0` → 1.0, RB 뗌 → 0, NaN → 0
 - 아직: 실차 노드(f1tenth_stack·카메라·LiDAR)와 함께 띄우기. 지금 `lane_follow` 는 차선 인식이 TODO 라 명령을 안 보냄 → VISION 구간에서 정지
+
+### 모서리 누락 대응 hole_mode — 2026-11-27 (브랜치 lidar/integrate-launch, 단위 테스트만, 시뮬 주행 전)
+- 문제: 실차 TEA 는 상자 모서리 옆(먼 쪽)이 연속 0. `find_breakpoints` 는 NaN 을 낀 이웃 쌍을 건너뛰어 상자–벽 경계를 못 잡음
+  → 확장(half_width) 이 안 걸림. 시뮬 burst 30 % 0/5(상자1 충돌) 의 원인 후보 (추정, 미확인)
+- 추가 (기본 `hole_mode: none` = 기존 동작 그대로):
+  - `bridge`: NaN 구멍(≤ `max_bridge` 20 점) 양끝 유효점을 비교해 |Δr| > `disparity_threshold`(0.3 m) 면 모서리 → 가까운 쪽 거리로 먼 쪽 확장 (구멍 포함)
+  - `bridge_fill`: bridge + 구멍을 양끝 중 먼 값으로 채움 (확장 너머 구멍은 빈 공간으로). 확장이 상자 쪽을 덮으므로 안전 폭은 bridge 와 같음
+  - 구멍 건너 비교는 adaptive 대신 fixed 기준: adaptive d_max 는 각도가 벌어질수록 커져 먼 상자(2.0 m vs 벽 3.6 m, 구멍 5°)를 놓침
+- 시뮬 누락 모드 `--dropout-mode edge`: 깨끗한 스캔의 모서리(|Δr| > 0.3 m)마다 확률 `--dropout` 로 먼 쪽 `--dropout-burst`(평균, 0.5~1.5배) 점을 0 으로
+- 테스트: `python3 -m pytest gap_follow -q` 75 통과. 정적 장면(상자 0.8 m, 모서리 먼 쪽 10 점 누락)에서 목표 각도 none −45.3° → bridge −51.3° (모서리에서 6° 더 멀어짐)
+- 다음: 시뮬 비교 (기존·bridge·bridge_fill × edge 누락). 판단 지표 = 완주 수 + box1~3_clear

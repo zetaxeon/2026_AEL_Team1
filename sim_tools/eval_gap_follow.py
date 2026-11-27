@@ -17,7 +17,8 @@
     lookahead/wheelbase = params.yaml lane_follow, 속도 --follow-speed)
   - VISION 인데 카메라 구간 밖이면 차선이 없으므로 gap follow 유지 + mode_drops 기록
   - 제어 --rate Hz (실차 LiDAR 20Hz), 물리 step 0.01s
-  - 강건성 옵션: --range-noise σ[m], --dropout 비율(0으로 바꿈, --dropout-mode random|burst|grid), --delay 제어 지연[s]
+  - 강건성 옵션: --range-noise σ[m], --dropout 비율(0으로 바꿈, --dropout-mode random|burst|grid|edge), --delay 제어 지연[s]
+    edge: 모서리 먼 쪽 연속 누락 (실차 11/25 관찰 재현). --dropout = 모서리마다 구멍 확률, --dropout-burst = 평균 길이[점]
   - 상자별 최소 벽 거리 box1~3_clear: 상자 중심 ±0.6 m 진행 구간
   - 지표: 전체 최소 벽 거리(min_clearance) + 전환 구간(전환 후 --transition-len m) 최소 벽 거리(trans_min_clearance).
     벽 거리는 맵 해상도(0.02 m) 단위로 계산됨
@@ -198,10 +199,35 @@ OFF_TRACK_MARGIN = 0.25   # [m] 차 중심이 통로 가장자리에서 이만�
 # 상자별 최소 벽 거리: 차체 중앙(뒷축 + FOOT_X)이 상자 중심 ± BOX_WINDOW 일 때 (set_vehicle 에서 계산)
 
 
-def dropout_mask(rng, n, frac, mode='random', burst=5.0):
+EDGE_JUMP = 0.3   # [m] edge 모드: 이웃 거리 차가 이보다 크면 모서리 (깨끗한 시뮬 스캔 기준)
+
+
+def edge_dropout_mask(rng, scan, prob, mean_len, jump=EDGE_JUMP):
+    """edge 모드: 모서리(이웃 거리 차 > jump)마다 확률 prob 로 먼 쪽 빔 L 개를 0 으로.
+    L ~ 균등[0.5·mean_len, 1.5·mean_len] (스캔마다 달라짐 = 깜빡임). 실차 11/25 관찰: 상자 모서리 옆·먼 벽 경계가 연속 누락."""
+    r = np.asarray(scan, dtype=float)
+    n = r.size
+    mask = np.zeros(n, bool)
+    k = np.flatnonzero(np.abs(np.diff(r)) > jump)
+    lo, hi = max(1, int(round(0.5 * mean_len))), max(1, int(round(1.5 * mean_len)))
+    for c in k:
+        if rng.random() >= prob:
+            continue
+        L = int(rng.integers(lo, hi + 1))
+        if r[c + 1] > r[c]:             # c+1 쪽이 멀다 → c+1 부터 위로
+            mask[c + 1:min(n, c + 1 + L)] = True
+        else:                           # c 쪽이 멀다 → c 부터 아래로
+            mask[max(0, c + 1 - L):c + 1] = True
+    return mask
+
+
+def dropout_mask(rng, n, frac, mode='random', burst=5.0, scan=None):
     """누락 점(→ 0) 마스크. 실측 TEA 패턴(구멍 길이 분포)은 bag 확보 후 sim_tools/scan_holes.py 로 확인해서 고를 것.
     random: 점마다 독립 frac / burst: 길이 ~ 기하분포(평균 burst) 인 구멍을 비율 frac 이 되도록 /
-    grid: 주기 round(1/frac) 마다 같은 인덱스(매 스캔 같은 각도가 빠짐)."""
+    grid: 주기 round(1/frac) 마다 같은 인덱스(매 스캔 같은 각도가 빠짐) /
+    edge: 모서리 먼 쪽 연속 누락 (frac = 모서리마다 구멍 확률, burst = 평균 길이 [점]), scan 필요."""
+    if mode == 'edge':
+        return edge_dropout_mask(rng, scan, frac, burst)
     if mode == 'random':
         return rng.random(n) < frac
     mask = np.zeros(n, bool)
@@ -296,7 +322,8 @@ def run_once(env, m, cfg, run, a, record=None):
             if a.range_noise > 0:
                 scan += rng.normal(0.0, a.range_noise, scan.size)
             if a.dropout > 0:
-                scan[dropout_mask(rng, scan.size, a.dropout, a.dropout_mode, a.dropout_burst)] = 0.0
+                scan[dropout_mask(rng, scan.size, a.dropout, a.dropout_mode, a.dropout_burst,
+                                  scan=scan)] = 0.0
             prev_mode = sw.mode
             mode = sw.update(*wall_sides(scan, ang_min, ang_inc, mm))
             if prev_mode == VISION and mode == LIDAR:
@@ -435,7 +462,7 @@ def main():
     ap.add_argument('--rate', type=float, default=20.0, help='[Hz] 제어 주기 (실차 LiDAR 20Hz)')
     ap.add_argument('--range-noise', type=float, default=0.0, help='[m] 거리 노이즈 표준편차')
     ap.add_argument('--dropout', type=float, default=0.0, help='점 누락 비율 (0으로 바꿈)')
-    ap.add_argument('--dropout-mode', default='random', choices=['random', 'burst', 'grid'],
+    ap.add_argument('--dropout-mode', default='random', choices=['random', 'burst', 'grid', 'edge'],
                     help='누락 패턴: random 점마다 독립 / burst 연속 구간 묶음(평균 길이 --dropout-burst) / '
                          'grid 일정 간격(매 스캔 같은 인덱스)')
     ap.add_argument('--dropout-burst', type=float, default=5.0, help='burst 모드 평균 구멍 길이 [점]')
