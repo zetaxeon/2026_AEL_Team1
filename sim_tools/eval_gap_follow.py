@@ -368,9 +368,13 @@ def run_once(env, m, cfg, run, a, record=None):
         while cmd_queue and cmd_queue[0][0] <= k:
             _, steer_cmd, speed_cmd = cmd_queue.popleft()
 
+        # 실제 바퀴 각 (steer_cmd 는 다음 step 에도 쓰이므로 덮어쓰지 않음)
+        wheel = steer_cmd
+        if a.steer_gain:                    # 명령 → 실제 바퀴 각 비율 (+ = 왼쪽). 1 보다 크면 과조향
+            wheel = wheel * (a.steer_gain[0] if wheel > 0 else a.steer_gain[1])
         if a.plant_steer:                   # 실제 바퀴 한계 (명령과 별개, + = 왼쪽)
-            steer_cmd = float(np.clip(steer_cmd, -np.deg2rad(a.plant_steer[1]), np.deg2rad(a.plant_steer[0])))
-        obs, _, done, _ = env.step(np.array([[steer_cmd, speed_cmd]]))
+            wheel = float(np.clip(wheel, -np.deg2rad(a.plant_steer[1]), np.deg2rad(a.plant_steer[0])))
+        obs, _, done, _ = env.step(np.array([[wheel, speed_cmd]]))
         x, y, yaw = obs['poses_x'][0], obs['poses_y'][0], obs['poses_theta'][0]
         t = (k + 1) * dt
         if use_gap:
@@ -496,6 +500,9 @@ def main():
     ap.add_argument('--plant-steer', type=float, nargs=2, default=None, metavar=('LEFT', 'RIGHT'),
                     help='[deg] 차가 실제로 꺾을 수 있는 바퀴 각 왼쪽·오른쪽 (명령은 그대로, 시뮬 차에서만 자름). '
                          '예: 13.2 19.8. 기본 = 제한 없음(gym s_max 24°)')
+    ap.add_argument('--steer-gain', type=float, nargs=2, default=None, metavar=('LEFT', 'RIGHT'),
+                    help='실제 바퀴 각 / 명령 각 (왼쪽·오른쪽). --plant-steer 보다 먼저 적용. '
+                         '예: 1.45 1.14 (조원 11/25 영상: 서보 끝 명령 13.8°/19.3° 에 바퀴 20°/22°)')
     ap.add_argument('--follow-speed', type=float, default=1.0, help='[m/s] 중심선 추종 속도')
     ap.add_argument('--tag', default='run')
     ap.add_argument('--trace', action='store_true', help='주행마다 궤적 csv 저장 (그림용)')
@@ -533,7 +540,8 @@ def main():
                      dropout=a.dropout, dropout_mode=a.dropout_mode if a.dropout else '',
                      dropout_burst=a.dropout_burst if a.dropout else '', bg_dropout=a.bg_dropout,
                      dt=a.dt, delay=a.delay,
-                     plant_steer='/'.join(f'{v:g}' for v in a.plant_steer) if a.plant_steer else '', **r)
+                     plant_steer='/'.join(f'{v:g}' for v in a.plant_steer) if a.plant_steer else '',
+                     steer_gain='/'.join(f'{v:g}' for v in a.steer_gain) if a.steer_gain else '', **r)
             rows.append(r)
             print(f"{name} #{run}: {r['result']:9s} lap={r['lap1_time']!s:>7} "
                   f"clear={r['min_clearance']:.3f} steer_rate={r['steer_rate_mean']:.1f}deg/s "
