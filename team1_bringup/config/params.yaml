@@ -95,7 +95,7 @@ gap_follow:
     half_width: 0.20               # [m] 모서리 확장 0.20m (차 반폭 0.155m + 여유 약 4.5cm). 실험 4: 0.15/0.20/0.25 중 최소 여유 최대
     car_width: 0.31                # [m] 실측 (11/19)
     hole_mode: "bridge"            # none | bridge (NaN 구멍 양끝 비교로 모서리 검출) | bridge_fill (+ 구멍을 먼 쪽 값으로). 11/27 시뮬 모서리 누락 none 0/5 → bridge 5/5
-    max_bridge: 20                 # [점] 이 길이 이하 구멍만 건너 비교
+    max_bridge: 30                 # [점] 이 길이 이하 구멍만 건너 비교. 11/27: 20 → 30 (실측 모서리 구멍 90 % 23·최대 27점, d080 틈 101 → 147/147)
 
     # ── 6 틈 선택 ──
     gap_threshold_mode: "fixed"    # fixed: gap_threshold | relative: select 범위 최대 거리(확장 전) × ratio, 하한 min
