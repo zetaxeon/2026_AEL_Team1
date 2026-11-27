@@ -368,6 +368,8 @@ def run_once(env, m, cfg, run, a, record=None):
         while cmd_queue and cmd_queue[0][0] <= k:
             _, steer_cmd, speed_cmd = cmd_queue.popleft()
 
+        if a.plant_steer:                   # 실제 바퀴 한계 (명령과 별개, + = 왼쪽)
+            steer_cmd = float(np.clip(steer_cmd, -np.deg2rad(a.plant_steer[1]), np.deg2rad(a.plant_steer[0])))
         obs, _, done, _ = env.step(np.array([[steer_cmd, speed_cmd]]))
         x, y, yaw = obs['poses_x'][0], obs['poses_y'][0], obs['poses_theta'][0]
         t = (k + 1) * dt
@@ -491,6 +493,9 @@ def main():
                     help='[m] 뒷축→뒤 범퍼 (기본 params.yaml vehicle.car_rear)')
     ap.add_argument('--start-s', type=float, default=None,
                     help='[m] 출발 진행 위치 s (기본 = 맵 meta start, 카메라 구간 안). 예: 12.5 = 상자 구간 직전 LiDAR 통로')
+    ap.add_argument('--plant-steer', type=float, nargs=2, default=None, metavar=('LEFT', 'RIGHT'),
+                    help='[deg] 차가 실제로 꺾을 수 있는 바퀴 각 왼쪽·오른쪽 (명령은 그대로, 시뮬 차에서만 자름). '
+                         '예: 13.2 19.8. 기본 = 제한 없음(gym s_max 24°)')
     ap.add_argument('--follow-speed', type=float, default=1.0, help='[m/s] 중심선 추종 속도')
     ap.add_argument('--tag', default='run')
     ap.add_argument('--trace', action='store_true', help='주행마다 궤적 csv 저장 (그림용)')
@@ -527,7 +532,8 @@ def main():
                      car_front=CAR_FRONT, car_rear=CAR_REAR,
                      dropout=a.dropout, dropout_mode=a.dropout_mode if a.dropout else '',
                      dropout_burst=a.dropout_burst if a.dropout else '', bg_dropout=a.bg_dropout,
-                     dt=a.dt, delay=a.delay, **r)
+                     dt=a.dt, delay=a.delay,
+                     plant_steer='/'.join(f'{v:g}' for v in a.plant_steer) if a.plant_steer else '', **r)
             rows.append(r)
             print(f"{name} #{run}: {r['result']:9s} lap={r['lap1_time']!s:>7} "
                   f"clear={r['min_clearance']:.3f} steer_rate={r['steer_rate_mean']:.1f}deg/s "
