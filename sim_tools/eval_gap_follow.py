@@ -19,6 +19,9 @@
   - 제어 --rate Hz (실차 LiDAR 20Hz), 물리 step --dt (기본 0.005 s. 0.01 은 질량 5 kg 모델에서 저속 발산)
   - 강건성 옵션: --range-noise σ[m], --dropout 비율(0으로 바꿈, --dropout-mode random|burst|grid|edge), --delay 제어 지연[s]
     edge: 모서리 먼 쪽 연속 누락 (실차 11/25 관찰 재현). --dropout = 모서리마다 구멍 확률, --dropout-burst = 평균 길이[점]
+    --bg-dropout 비율 / --bg-burst 평균 길이: 벽면 짧은 구멍을 추가로 겹침. 실측 덕트 값 (sim_tools/corner_holes.py, 11/25 bag):
+      모서리 구멍 확률 1.0, 길이 평균 13·90 % 22·최대 26 (시뮬 점) → --dropout 1.0 --dropout-mode edge --dropout-burst 13|16
+      벽면 구멍 점 비율 0.15·평균 1.6 점 → --bg-dropout 0.15 --bg-burst 1.6
   - 상자별 최소 벽 거리 box1~3_clear: 상자 중심 ±0.6 m 진행 구간
   - 지표: 전체 최소 벽 거리(min_clearance) + 전환 구간(전환 후 --transition-len m) 최소 벽 거리(trans_min_clearance).
     벽 거리는 맵 해상도(0.02 m) 단위로 계산됨
@@ -321,9 +324,14 @@ def run_once(env, m, cfg, run, a, record=None):
             scan = np.asarray(obs['scans'][0], dtype=float).copy()
             if a.range_noise > 0:
                 scan += rng.normal(0.0, a.range_noise, scan.size)
-            if a.dropout > 0:
-                scan[dropout_mask(rng, scan.size, a.dropout, a.dropout_mode, a.dropout_burst,
-                                  scan=scan)] = 0.0
+            if a.dropout > 0 or a.bg_dropout > 0:
+                drop = np.zeros(scan.size, bool)
+                if a.dropout > 0:
+                    drop |= dropout_mask(rng, scan.size, a.dropout, a.dropout_mode, a.dropout_burst,
+                                         scan=scan)
+                if a.bg_dropout > 0:        # 벽면 짧은 구멍 (edge 와 함께 쓰는 용도)
+                    drop |= dropout_mask(rng, scan.size, a.bg_dropout, 'burst', a.bg_burst)
+                scan[drop] = 0.0
             prev_mode = sw.mode
             mode = sw.update(*wall_sides(scan, ang_min, ang_inc, mm))
             if prev_mode == VISION and mode == LIDAR:
@@ -469,6 +477,9 @@ def main():
                     help='누락 패턴: random 점마다 독립 / burst 연속 구간 묶음(평균 길이 --dropout-burst) / '
                          'grid 일정 간격(매 스캔 같은 인덱스)')
     ap.add_argument('--dropout-burst', type=float, default=5.0, help='burst 모드 평균 구멍 길이 [점]')
+    ap.add_argument('--bg-dropout', type=float, default=0.0,
+                    help='추가 벽면 누락 비율 (burst, --dropout-mode 와 별도로 겹침). 실측 덕트 0.15 (corner_holes.py)')
+    ap.add_argument('--bg-burst', type=float, default=1.6, help='--bg-dropout 평균 구멍 길이 [점] (실측 덕트 1.6)')
     ap.add_argument('--delay', type=float, default=0.0, help='[s] 제어 지연')
     ap.add_argument('--overrides', default=None)
     ap.add_argument('--set', nargs='*', default=[], metavar='KEY=VAL')
@@ -514,7 +525,9 @@ def main():
                      overrides=os.path.basename(a.overrides) if a.overrides else '',
                      set=' '.join(a.set), range_noise=a.range_noise,
                      car_front=CAR_FRONT, car_rear=CAR_REAR,
-                     dropout=a.dropout, dropout_mode=a.dropout_mode if a.dropout else '', delay=a.delay, **r)
+                     dropout=a.dropout, dropout_mode=a.dropout_mode if a.dropout else '',
+                     dropout_burst=a.dropout_burst if a.dropout else '', bg_dropout=a.bg_dropout,
+                     dt=a.dt, delay=a.delay, **r)
             rows.append(r)
             print(f"{name} #{run}: {r['result']:9s} lap={r['lap1_time']!s:>7} "
                   f"clear={r['min_clearance']:.3f} steer_rate={r['steer_rate_mean']:.1f}deg/s "
