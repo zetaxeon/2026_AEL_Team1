@@ -35,7 +35,7 @@ F1TENTH 1조. 구간1 카메라 차선(`lane_follow` → `/drive_vision`), 구�
 - 점 누락은 패턴이 중요: 30 % burst·50 % random 0/5, 50 % grid 5/5. 실측 bag 으로 `sim_tools/scan_holes.py` 먼저
 - 첫 상자 여유는 감속이 아니라 조향(pp_lookahead_max)으로만 바뀜 (docs 7-5)
 - `hole_mode: bridge`(safe 기본, 11/27): NaN 구멍(≤ max_bridge 30점, 실측 최대 27) 양끝 |Δr| > 0.3 m 면 모서리로 보고 확장. 시뮬 edge 누락 0/5 → 5/5, burst 30 % 는 여전히 0/5
-- TODO: 실측한 차 앞뒤 길이로 시뮬 충돌 여유 재확인
+- 실측 차 길이(앞 0.400·뒤 0.135)로 재평가 완료 (11/28): 결과 같음, w1.0 최소 여유 4 cm (상자 옆)
 - 계산부 `gap_follow/gap_follow/core.py`(순수 함수, `python3 -m pytest gap_follow -q`), 노드 `gap_follow_node.py`
   (실행 중 `ros2 param set`, `debug:=true` 면 /gap/scan_pre·scan_ext·breakpoints·target)
 - pp-steer-v1 태그 = 이전 구현(토글이 수업 흐름 위에 붙던 방식), `pp_top5_3laps.csv` 재현용
