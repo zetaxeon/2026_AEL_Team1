@@ -12,6 +12,7 @@ gap_follow:
     disparity_mode: "adaptive"
     bp_ref: "near"
     half_width: 0.20        # 실험 4: 최소 여유 4.0 cm (0.15: 2.0, 0.25: 2.8)
+    hole_mode: "bridge"     # 11/27: 모서리 옆 연속 누락(실차 TEA)에서 none 0/5 → bridge 5/5 (w1.0·w1.2, 하드웨어 팀 모델)
     gap_threshold_mode: "fixed"   # relative 는 시뮬 b0.4 0/5 (docs 7장)
     gap_threshold: 1.0
     min_gap_width: 0.31
