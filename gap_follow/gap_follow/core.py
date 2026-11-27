@@ -114,6 +114,7 @@ class GapFollowConfig:
     front_slowdown_distance: float = 2.5
     front_stop_distance: float = 0.7     # 정면 거리가 이보다 가까우면 min_speed (감속 끝점)
     stop_dist: float = 0.35              # [m] 틈 후보 없을 때: 정면 거리 < 이 값이면 정지, 아니면 min_speed
+    stop_without_gap: bool = False      # 틈 후보가 없으면 속도를 0으로 제한
     min_speed: float = 0.5               # use_speed_control 하한, 틈 없을 때 저속
     speed_steer_gain: float = 1.0        # |조향|/최대조향 1일 때 (max-min)*gain 만큼 감속
     side_slow_dist: float = 0.25         # [m] 차 옆면 기준 거리(LiDAR 거리 − 차폭/2)가 이보다 가까우면 감속
@@ -593,7 +594,7 @@ def compute_drive_improved(ranges, angle_min, angle_increment, cfg, range_max=np
     fv = pre[fmask & np.isfinite(pre)]
     front = float(np.median(fv)) if fv.size else 0.0
     if gap is None:
-        # 후보 없음: 가장 먼 방향으로 min_speed. 정면 거리 < stop_dist 일 때만 정지
+        # 틈 후보가 없으면 디버그를 위해 가장 먼 방향을 기록한다.
         best = find_best_point(0, sel.size, sel, center_ties=True)
         dbg['fallback'] = True
     else:
@@ -621,7 +622,7 @@ def compute_drive_improved(ranges, angle_min, angle_increment, cfg, range_max=np
     smask = (np.abs(ang) >= np.deg2rad(cfg.side_min_angle_deg)) & np.isfinite(pre) & (pre > 0)
     side = float(pre[smask].min() - cfg.car_width / 2.0) if smask.any() else np.inf
     if gap is None:
-        speed = 0.0 if front < cfg.stop_dist else min(cfg.min_speed, cfg.max_speed)
+        speed = 0.0 if cfg.stop_without_gap or front < cfg.stop_dist else min(cfg.min_speed, cfg.max_speed)
     elif cfg.use_speed_control:
         speed = speed_control(front, steer, cfg, side)
     else:
