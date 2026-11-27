@@ -16,7 +16,7 @@
   - VISION 이고 카메라 구간 안이면 통로 중심선 pure pursuit (lane_follow 대용,
     lookahead/wheelbase = params.yaml lane_follow, 속도 --follow-speed)
   - VISION 인데 카메라 구간 밖이면 차선이 없으므로 gap follow 유지 + mode_drops 기록
-  - 제어 --rate Hz (실차 LiDAR 20Hz), 물리 step 0.01s
+  - 제어 --rate Hz (실차 LiDAR 20Hz), 물리 step --dt (기본 0.005 s. 0.01 은 질량 5 kg 모델에서 저속 발산)
   - 강건성 옵션: --range-noise σ[m], --dropout 비율(0으로 바꿈, --dropout-mode random|burst|grid|edge), --delay 제어 지연[s]
     edge: 모서리 먼 쪽 연속 누락 (실차 11/25 관찰 재현). --dropout = 모서리마다 구멍 확률, --dropout-burst = 평균 길이[점]
   - 상자별 최소 벽 거리 box1~3_clear: 상자 중심 ±0.6 m 진행 구간
@@ -278,7 +278,7 @@ def run_once(env, m, cfg, run, a, record=None):
 
     ang_inc = SCAN_FOV / (SCAN_N - 1)
     ang_min = -SCAN_FOV / 2
-    dt = 0.01
+    dt = a.dt
     ctrl_every = max(1, int(round(1.0 / (a.rate * dt))))
     delay_steps = int(round(a.delay / dt))
     cmd_queue = deque()                 # (적용 시각 step, steer, speed)
@@ -460,6 +460,9 @@ def main():
     ap.add_argument('--timeout', type=float, default=300.0,
                     help='[s] 주행 1회 최대 시뮬 시간 (공지: 3바퀴 최대 5분)')
     ap.add_argument('--rate', type=float, default=20.0, help='[Hz] 제어 주기 (실차 LiDAR 20Hz)')
+    ap.add_argument('--dt', type=float, default=0.005,
+                    help='[s] 물리 step. 0.005 기본: 하드웨어 팀 모터 모델(m 5 kg, I 그대로)은 0.01 에서 '
+                         '0.50~0.55 m/s 일 때 RK4 발산 (11/27)')
     ap.add_argument('--range-noise', type=float, default=0.0, help='[m] 거리 노이즈 표준편차')
     ap.add_argument('--dropout', type=float, default=0.0, help='점 누락 비율 (0으로 바꿈)')
     ap.add_argument('--dropout-mode', default='random', choices=['random', 'burst', 'grid', 'edge'],
@@ -499,7 +502,7 @@ def main():
         m = load_map(name)
         a._map = name
         env = gym.make('f110_gym:f110-v0', map=m['base'], map_ext='.png', num_agents=1,
-                       timestep=0.01, lidar_dist=LIDAR_DIST)
+                       timestep=a.dt, lidar_dist=LIDAR_DIST)
         # gym 내장 TTC 충돌(속도 0으로 멈춤)은 끄고 차 외곽-맵 충돌로만 판정.
         # (TTC 판정은 벽에서 0.18m 떨어져 있어도 충돌로 잡는 경우가 있었음)
         for ag in env.sim.agents:
