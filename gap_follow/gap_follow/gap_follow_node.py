@@ -75,7 +75,7 @@ class GapFollow(Node):
             body = (f'algorithm=improved preprocess={c.use_preprocess} disparity={c.use_disparity}'
                     f'({c.disparity_mode},{c.bp_ref},hw={c.half_width}) pp={c.use_pp_steer} '
                     f'rate={c.use_steer_rate_limit} speed={c.use_speed_control} '
-                    f'target={c.target_mode} gap_thr={c.gap_threshold}')
+                    f'target={c.target_mode} gap_thr={c.gap_threshold} front_block={c.use_front_block}')
         self.get_logger().info(f'{head} | {body} max_speed={c.max_speed:.2f} debug={self.debug}')
 
     def _on_set_params(self, params):
