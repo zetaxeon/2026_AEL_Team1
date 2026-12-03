@@ -44,4 +44,7 @@ F1TENTH 1조. 구간1 카메라 차선(`lane_follow` → `/drive_vision`), 구�
 - 맵 `sim_tools/make_track_maps.py`(공지 261119 트랙 그림 기준, 치수는 가정), 평가 `sim_tools/eval_gap_follow.py`
   (mode_manager 전환 재현, 카메라 구간은 중심선 추종), 그림 `sim_tools/plot_traces.py`
 - 기본 시험 맵 `track_w1.0_b0.4`, 한계 `b0.5`. 평가 결과 요약 csv 만 커밋(`*_trace.csv` 는 gitignore)
+- 실측 통로 맵 `track_c1203` (12/3 bag 코너, `bag_track_profile.py` → `make_track_maps.py --measured`, track.py PolyTrack).
+  12/3 bag 실차 모델: `--steer-gain 1.23 1.23 --steer-bias -5.2 --plant-steer 17.1 24 --delay 0.1 --speed-gain 1.30` (이걸 넣어야 코너 충돌 재현)
+- 12/3 bag 의 /odom 은 속도 부호·yaw 반대 → 위치는 /scan ICP (`bag_track_profile.py`)
 - `~/f1tenth_gym` 은 하드웨어 팀 모터 모델(질량 5 kg, I 그대로)로 수정돼 있음 → 물리 step 0.01 이면 0.5 m/s 근처 발산. `--dt` 기본 0.005 유지 (11/27)
