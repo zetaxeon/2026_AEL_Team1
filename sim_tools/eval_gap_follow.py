@@ -22,11 +22,14 @@
     --bg-dropout 비율 / --bg-burst 평균 길이: 벽면 짧은 구멍을 추가로 겹침. 실측 덕트 값 (sim_tools/corner_holes.py, 11/25 bag):
       모서리 구멍 확률 1.0, 길이 평균 13·90 % 22·최대 26 (시뮬 점) → --dropout 1.0 --dropout-mode edge --dropout-burst 13|16
       벽면 구멍 점 비율 0.15·평균 1.6 점 → --bg-dropout 0.15 --bg-burst 1.6
-  - 상자별 최소 벽 거리 box1~3_clear: 상자 중심 ±0.6 m 진행 구간
+  - 상자별 최소 벽 거리 box1~3_clear: 상자 중심 ±0.6 m 진행 구간 (실측 맵 kind: poly 는 meta marks 순서: box, corner)
   - 지표: 전체 최소 벽 거리(min_clearance) + 전환 구간(전환 후 --transition-len m) 최소 벽 거리(trans_min_clearance).
     벽 거리는 맵 해상도(0.02 m) 단위로 계산됨
   - 종료: --laps 바퀴 / 충돌 / 트랙 이탈(통로 가장자리 + 0.25 m, 카메라 구간) / 역주행 / 3초 정지 / --timeout.
   - 모드 전환 좌우 거리는 0.15 m(TEA range_min) 미만을 버림 = 누락 점(0)을 벽으로 안 봄 (실차 노드와 같게). --section-only 면 첫 LiDAR 구간만
+실차 차 모델 (12/3 bag 5개 /scan ICP 로 맞춤, docs/session_log.md 12/3):
+  --steer-gain 1.23 1.23 --steer-bias -5.2 --plant-steer 17.1 24 --delay 0.1 --speed-gain 1.30
+실측 통로 맵(make_track_maps.py --measured, meta kind: poly): box1/box2_clear = meta marks (track_c1203: 상자, 코너).
 충돌 판정: 차 외곽(params.yaml vehicle: 뒷축→앞 car_front, 뒷축→뒤 car_rear, 폭 car_width) 샘플점이
 맵 벽 픽셀에 닿으면 충돌 (gym 내장 TTC 판정은 끔). --car-front/--car-rear 로 덮어쓰기 가능.
 """
@@ -49,7 +52,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(REPO, 'gap_follow'))
 
 from gap_follow.core import GapFollowConfig, compute_drive, limit_steer_rate  # noqa: E402
-from track import Box, Track  # noqa: E402
+from track import Box, PolyTrack, Track  # noqa: E402
 
 sys.path.insert(0, os.path.join(REPO, 'mode_manager'))
 from mode_manager.switch_logic import LIDAR, VISION, SectionSwitcher, sector_min  # noqa: E402
@@ -108,9 +111,15 @@ def load_map(name):
     if os.path.exists(base + '_meta.yaml'):
         with open(base + '_meta.yaml') as f:
             m = yaml.safe_load(f)
-        track = Track(width=m['width'], L=m['L'], R=m['R'], wall_t=m['wall_t'],
-                      break_frac=m['break_frac'], room_margin=m['room_margin'],
-                      boxes=[Box(**b) for b in m['boxes']])
+        if m.get('kind') == 'poly':      # 실측 통로 맵 (make_track_maps.py --measured)
+            track = PolyTrack.load_geometry(os.path.join(os.path.dirname(base), m['geometry']),
+                                            wall_t=m['wall_t'], room_margin=m['room_margin'],
+                                            width=m['width'],
+                                            marks=[(k['name'], k['s']) for k in m.get('marks') or []])
+        else:
+            track = Track(width=m['width'], L=m['L'], R=m['R'], wall_t=m['wall_t'],
+                          break_frac=m['break_frac'], room_margin=m['room_margin'],
+                          boxes=[Box(**b) for b in m['boxes']])
         track.start = m['start']
         track.break_s = m.get('break_s')
         track.lidar_start = m.get('lidar_start')
@@ -301,7 +310,7 @@ def run_once(env, m, cfg, run, a, record=None):
     trans_clear = np.inf
     n_drop, drop_s = 0, ''
     min_clear_s = np.nan
-    box_s = [b.s for b in tr.boxes]
+    box_s = [b.s for b in tr.boxes] or [ms for _, ms in getattr(tr, 'marks', [])]   # poly 맵: marks
     box_clear = [np.inf] * len(box_s)     # 상자별 (상자 중심 ±BOX_WINDOW 진행 구간) 최소 벽 거리
     use_gap = False
     lidar_time = 0.0
@@ -372,9 +381,11 @@ def run_once(env, m, cfg, run, a, record=None):
         wheel = steer_cmd
         if a.steer_gain:                    # 명령 → 실제 바퀴 각 비율 (+ = 왼쪽). 1 보다 크면 과조향
             wheel = wheel * (a.steer_gain[0] if wheel > 0 else a.steer_gain[1])
+        if a.steer_bias:                    # 바퀴 중립 오프셋 (+ = 왼쪽). 12/3 bag: 약 -4.8° (오른쪽)
+            wheel = wheel + np.deg2rad(a.steer_bias)
         if a.plant_steer:                   # 실제 바퀴 한계 (명령과 별개, + = 왼쪽)
             wheel = float(np.clip(wheel, -np.deg2rad(a.plant_steer[1]), np.deg2rad(a.plant_steer[0])))
-        obs, _, done, _ = env.step(np.array([[wheel, speed_cmd]]))
+        obs, _, done, _ = env.step(np.array([[wheel, speed_cmd * a.speed_gain]]))   # --speed-gain: 실제/명령 속도
         x, y, yaw = obs['poses_x'][0], obs['poses_y'][0], obs['poses_theta'][0]
         t = (k + 1) * dt
         if use_gap:
@@ -500,6 +511,12 @@ def main():
     ap.add_argument('--plant-steer', type=float, nargs=2, default=None, metavar=('LEFT', 'RIGHT'),
                     help='[deg] 차가 실제로 꺾을 수 있는 바퀴 각 왼쪽·오른쪽 (명령은 그대로, 시뮬 차에서만 자름). '
                          '예: 13.2 19.8. 기본 = 제한 없음(gym s_max 24°)')
+    ap.add_argument('--speed-gain', type=float, default=1.0,
+                    help='실제 속도 / 명령 속도 (시뮬 차에서만 곱함). 12/3 bag ICP: 1.30 (명령 0.6 → 실제 0.78 m/s)')
+    ap.add_argument('--steer-bias', type=float, default=0.0, metavar='DEG',
+                    help='[deg] 실제 바퀴 = 명령 × --steer-gain + 이 값 (+ = 왼쪽), 그다음 --plant-steer 로 자름. '
+                         '12/3 bag(notch_v05·v06) /scan ICP 로 맞춘 값: --steer-gain 1.23 1.23 --steer-bias -5.2 '
+                         '--plant-steer 17.1 24 --delay 0.1 --speed-gain 1.30')
     ap.add_argument('--steer-gain', type=float, nargs=2, default=None, metavar=('LEFT', 'RIGHT'),
                     help='실제 바퀴 각 / 명령 각 (왼쪽·오른쪽). --plant-steer 보다 먼저 적용. '
                          '예: 1.45 1.14 (조원 11/25 영상: 서보 끝 명령 13.8°/19.3° 에 바퀴 20°/22°)')
@@ -541,14 +558,16 @@ def main():
                      dropout_burst=a.dropout_burst if a.dropout else '', bg_dropout=a.bg_dropout,
                      dt=a.dt, delay=a.delay,
                      plant_steer='/'.join(f'{v:g}' for v in a.plant_steer) if a.plant_steer else '',
-                     steer_gain='/'.join(f'{v:g}' for v in a.steer_gain) if a.steer_gain else '', **r)
+                     steer_gain='/'.join(f'{v:g}' for v in a.steer_gain) if a.steer_gain else '',
+                     steer_bias=a.steer_bias, speed_gain=a.speed_gain, **r)
             rows.append(r)
             print(f"{name} #{run}: {r['result']:9s} lap={r['lap1_time']!s:>7} "
                   f"clear={r['min_clearance']:.3f} steer_rate={r['steer_rate_mean']:.1f}deg/s "
                   f"{'col_s=' + str(r['col_s']) if r['col_s'] != '' else ''}", flush=True)
         env.close()
     with open(out_csv, 'w', newline='') as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+        keys = list(dict.fromkeys(k for r in rows for k in r))   # 맵마다 box 열 수가 다를 수 있음 (poly 맵 marks)
+        w = csv.DictWriter(f, fieldnames=keys, restval='')
         w.writeheader()
         w.writerows(rows)
 
