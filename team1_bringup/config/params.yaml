@@ -105,6 +105,12 @@ gap_follow:
     min_gap_width: 0.31            # [m] 실제 폭(각도 폭 × 최소 거리) 미만이면 제외
     target_mode: "center"          # furthest | center | balanced (balanced·relative 는 시뮬 0/5, docs 7장)
     balance_lookahead: 1.5         # [m] balanced 좌우 여유 비교 거리
+    use_front_block: false         # 12/3: 정면 거리 < front_block_dist 일 때만 정면 ±half_deg 안 거리 < 정면+margin 점을 틈에서 뺌
+    front_block_dist: 1.5          # [m] (실차 코너: 1 m 너머 정면 벽이 틈에 들어가 늦게 꺾음, docs/session_log.md 12/3)
+    front_block_half_deg: 30.0     # ±[deg]
+    front_block_margin: 0.5        # [m]
+    front_block_fit_deg: 15.0      # ±[deg] 정면 벽 기울기 직선 맞춤 범위
+    front_block_max_incidence_deg: 25.0   # 정면 벽 기울기 ≤ 이 값일 때만 (실차 코너 −3~7°, 시뮬 반원 커브 48~75°)
 
     # ── 조향 ──
     max_steering_angle_deg: 24.0   # 실측 약 24° (11/19)

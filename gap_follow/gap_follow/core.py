@@ -11,8 +11,9 @@ algorithm
     5 끊김점+확장    find_breakpoints + extend_corners   (use_disparity, disparity_mode fixed|adaptive)
                     hole_mode: none | bridge (NaN 구멍 양끝을 비교해 모서리 검출) |
                                bridge_fill (bridge + 구멍을 먼 쪽 값으로 채움)  — find_hole_edges
-    6 틈 선택       gap_threshold_value + find_gaps + select_gap + choose_target
+    6 틈 선택       gap_threshold_value + front_block + find_gaps + select_gap + choose_target
                     틈 기준 fixed|relative·실제 폭(m)·target_mode
+                    use_front_block (기본 off): 정면이 가까울 때만 정면 벽 점을 틈에서 뺌
     7 속도          speed_improved      (use_speed_control) 조향각·정면 거리·측면 거리
       조향 변화량 제한(use_steer_rate_limit)은 이전 조향과 dt 가 필요해서 노드/평가 스크립트에서.
 
@@ -94,6 +95,14 @@ class GapFollowConfig:
     min_gap_width: float = 0.31          # [m] 실제 폭 = 각도 폭 × 틈 안 최소 거리. 미만이면 후보 제외
     target_mode: str = 'center'          # furthest | center | balanced
     balance_lookahead: float = 1.5       # [m] balanced: 목표 방향 앞 이 거리 안의 점으로 좌우 여유 비교
+    # 정면이 막혔을 때만 정면 벽 점을 틈에서 뺌 (12/3 실차 코너: 1 m 너머 정면 벽이 틈에 들어가 늦게 꺾음)
+    use_front_block: bool = False        # 끄면 기존과 같음
+    front_block_dist: float = 1.5        # [m] 정면 거리(±front_half_angle_deg 중간값) < 이 값일 때만 동작
+    front_block_half_deg: float = 30.0   # ±[deg] 이 범위 안의 점만 뺌
+    front_block_margin: float = 0.5      # [m] 거리 < 정면 거리 + 이 값인 점만 뺌 (정면 벽, 비스듬한 부분 포함)
+    front_block_fit_deg: float = 15.0    # ±[deg] 정면 벽 기울기를 볼 점 범위 (직선 맞춤)
+    front_block_max_incidence_deg: float = 25.0  # 정면 벽이 진행 방향 수직에서 이 각도 이하로 기울었을 때만 = 막다른 벽.
+                                         # 12/3 실차 코너 −3~7°, 시뮬 반원 커브 바깥 벽 48~75° (커브에선 안 켜지게)
 
     # ── 조향 ──
     max_steering_angle_deg: float = 24.0  # 실측 약 24° (11/19)
@@ -500,6 +509,45 @@ def select_gap(starts, ends, widths, min_gap_width):
     return int(starts[j]), int(ends[j])
 
 
+def front_wall_incidence(r, angles, fit_deg, min_points=10):
+    """정면 ±fit_deg 안 유효 점에 직선 x = a·y + b 를 맞춰 벽 기울기 atan(a) [rad] (0 = 진행 방향에 수직).
+    점이 모자라면 NaN."""
+    r = np.asarray(r, float)
+    m = (np.abs(angles) <= np.deg2rad(fit_deg)) & np.isfinite(r) & (r > 0)
+    if m.sum() < min_points:
+        return np.nan
+    x, y = r[m] * np.cos(angles[m]), r[m] * np.sin(angles[m])
+    if np.ptp(y) < 1e-6:
+        return np.nan
+    a = np.polyfit(y, x, 1)[0]
+    return float(np.arctan(a))
+
+
+def front_block(sel, sel_angles, front, cfg, pre=None, pre_angles=None):
+    """use_front_block: 정면이 막혔을 때만, 정면 ±front_block_half_deg 안에서 거리 < front + front_block_margin 인 점을
+    NaN 으로 바꾼 복사본 (틈 찾기 전용). (배열, 동작 여부).
+    막힘 = 정면 거리 front < front_block_dist 이고, 정면 ±front_block_fit_deg 점(pre, 확장 전)으로 맞춘 벽이
+    진행 방향 수직에서 front_block_max_incidence_deg 이하로 기울어 있음 (pre 를 안 주면 기울기는 안 봄).
+
+    fixed gap_threshold(1.0 m) 에서는 1 m 너머 정면 벽도 틈에 들어가 center 목표가 벽 쪽에 머묾 → 코너에서 늦게 꺾음.
+    반원 커브 바깥 벽도 정면 1.1~1.2 m 로 보이지만 비스듬해서(48° 이상) 기울기 조건으로 거름.
+    정면 거리 0(모름)이면 동작 안 함. 목표 거리·틈 없을 때 처리는 원래 값(sel)을 씀."""
+    if not cfg.use_front_block or not (0.0 < front < cfg.front_block_dist):
+        return sel, False
+    if pre is not None:
+        inc = front_wall_incidence(pre, pre_angles, cfg.front_block_fit_deg)
+        if not np.isfinite(inc) or abs(inc) > np.deg2rad(cfg.front_block_max_incidence_deg):
+            return sel, False
+    with np.errstate(invalid='ignore'):
+        drop = (np.abs(sel_angles) <= np.deg2rad(cfg.front_block_half_deg)) & \
+               (sel < front + cfg.front_block_margin)
+    if not drop.any():
+        return sel, False
+    out = np.asarray(sel, float).copy()
+    out[drop] = np.nan
+    return out, True
+
+
 def side_margins(theta, pts_xy, lookahead):
     """방향 theta(배열 가능) 직선 기준 앞쪽 0<along<lookahead 안 점들의 (왼쪽, 오른쪽) 최소 횡거리."""
     th = np.atleast_1d(theta)[:, None]
@@ -587,12 +635,14 @@ def compute_drive_improved(ranges, angle_min, angle_increment, cfg, range_max=np
     sel_ang = ang[c0:c1]
     thr = gap_threshold_value(pre[c0:c1], cfg)        # 최대 거리는 확장 전 값으로 (확장이 먼 점을 덮어 기준이 흔들리지 않게)
     dbg['gap_threshold'] = thr
-    starts, ends, widths = find_gaps(sel, inc, thr)
-    gap = select_gap(starts, ends, widths, cfg.min_gap_width)
     fh = np.deg2rad(cfg.front_half_angle_deg)
     fmask = np.abs(ang) <= fh
     fv = pre[fmask & np.isfinite(pre)]
     front = float(np.median(fv)) if fv.size else 0.0
+    sel_gap, blocked = front_block(sel, sel_ang, front, cfg, pre, ang)
+    dbg['front_block'] = blocked
+    starts, ends, widths = find_gaps(sel_gap, inc, thr)
+    gap = select_gap(starts, ends, widths, cfg.min_gap_width)
     if gap is None:
         # 틈 후보가 없으면 디버그를 위해 가장 먼 방향을 기록한다.
         best = find_best_point(0, sel.size, sel, center_ties=True)
