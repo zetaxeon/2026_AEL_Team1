@@ -19,8 +19,8 @@ deadman_gate:
     joy_timeout: 0.3             # [s] /joy 가 이만큼 안 오면 정지 (joy autorepeat 20 Hz = 6개분). 11/24 0.5 → 0.3
     cmd_timeout: 0.3
     rate: 50.0
-    max_speed: 0.6               # [m/s] 자율주행 최종 상한 (카메라·LiDAR 공통). 12/4 0.5 → 0.6 (12/3 실차 통과 최고 속도). 1.0 까지만 올릴 수 있음(코드 HARD_MAX_SPEED)
-                                 #   실행 중: ros2 param set /deadman_gate max_speed 0.8. LB 사람 조종에는 적용 안 됨
+    max_speed: 0.8               # [m/s] 자율주행 최종 상한 (카메라·LiDAR 공통). 12/4 0.5 → 0.6 → 0.8 (12/4 오후 실차 0.8 통과). 1.0 까지만 올릴 수 있음(코드 HARD_MAX_SPEED)
+                                 #   실행 중: ros2 param set /deadman_gate max_speed 0.6. LB 사람 조종에는 적용 안 됨
 
 mode_manager:
   ros__parameters:
@@ -99,7 +99,7 @@ gap_follow:
 
     # ── 6 틈 선택 ──
     gap_threshold_mode: "fixed"    # fixed: gap_threshold | relative: select 범위 최대 거리(확장 전) × ratio, 하한 min
-    gap_threshold: 1.0             # [m] fixed 기준. 이 이상인 점이 이어진 구간 = 틈
+    gap_threshold: 1.3             # [m] fixed 기준. 이 이상인 점이 이어진 구간 = 틈. 12/4 1.0 → 1.3 (실차 0.8 늦은 인지)
     gap_threshold_ratio: 0.5       # relative: 직선(5 m 보임) → 2.5 m, 1 m 너머 상자도 틈에서 빠짐
     gap_threshold_min: 1.0         # [m] relative 하한 (커브에서 보이는 거리 ~2 m)
     min_gap_width: 0.31            # [m] 실제 폭(각도 폭 × 최소 거리) 미만이면 제외
@@ -118,7 +118,7 @@ gap_follow:
     lidar_offset_x: 0.29           # [m] LiDAR: 뒷축에서 앞으로 0.29, 바닥에서 0.13 (실측 11/19). pp_steer 를 뒷축 기준으로 계산
     pp_lookahead_min: 0.5          # [m] 목표점 거리 제한
     pp_lookahead_max: 1.5          # 11/22: 1.75 → 1.5. b0.4 3바퀴 5/5, 상자 여유 2.0/6.0/4.0 → 4.0/6.0/7.2 cm (docs 7-5)
-    max_steer_rate_deg: 360.0      # [deg/s]
+    max_steer_rate_deg: 180.0      # [deg/s] 12/4 360 → 180 (실차 직선 흔들림 감소)
 
     # ── 속도 ──
     max_speed: 1.0                 # 최종 상한, 항상 적용. 실차 첫 주행 1.0 이하!

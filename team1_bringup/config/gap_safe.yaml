@@ -15,12 +15,12 @@ gap_follow:
     hole_mode: "bridge"     # 11/27: 모서리 옆 연속 누락(실차 TEA)에서 none 0/5 → bridge 5/5 (w1.0·w1.2, 하드웨어 팀 모델)
     max_bridge: 30          # 11/27: 20 이면 d080 bag 46/147 스캔 틈 없음 (모서리 구멍 21~22점). 실측 최대 27점
     gap_threshold_mode: "fixed"   # relative 는 시뮬 b0.4 0/5 (docs 7장)
-    gap_threshold: 1.0
+    gap_threshold: 1.3      # 12/4 1.0 → 1.3 (실차 0.8 박스 옮긴 배치에서 1.0 은 늦게 인지해 충돌)
     min_gap_width: 0.31
     target_mode: "center"   # balanced 는 시뮬 b0.4 0/5 (docs 7장)
     use_front_block: true   # 12/4: 12/3 실차 코너(정면 벽 파인 곳) 대응. 실차 박스+코너 0.6·0.7 통과
     pp_lookahead_max: 1.5   # 11/22: 1.75 → 1.5 (docs 7-5)
-    max_steer_rate_deg: 360.0
+    max_steer_rate_deg: 180.0   # 12/4 360 → 180 (실차 직선 흔들림 감소, 240 은 180 보다 나쁨)
     max_speed: 1.0          # 실차 첫 주행 1.0 이하
     min_speed: 0.3          # 12/4 0.5 → 0.3 (실차 0.5 면 박스 충돌)
     side_slow_dist: 0.25
