@@ -112,8 +112,30 @@ gap_follow:
     front_block_fit_deg: 15.0      # ±[deg] 정면 벽 기울기 직선 맞춤 범위
     front_block_max_incidence_deg: 25.0   # 정면 벽 기울기 ≤ 이 값일 때만 (실차 코너 −3~7°, 시뮬 반원 커브 48~75°)
 
+    # ── 코너 바깥쪽 준비 → 조기 진입 (scan-only 상태 제어) ──
+    use_corner_entry: true
+    corner_detect_distance: 2.8
+    corner_turn_distance: 1.5
+    corner_open_difference: 0.5
+    corner_open_quantile: 0.90
+    corner_confirm_scans: 3
+    corner_outside_offset: 0.20
+    corner_wall_margin: 0.16
+    corner_path_margin: 0.04
+    corner_lookahead: 0.85
+    corner_entry_speed: 0.35
+    corner_check_distance: 0.65
+    corner_turn_delay_min: 0.10   # 통신·서보 응답 동안 진행한 뒤의 회전 경로를 검사
+    corner_turn_delay_max: 0.23
+    corner_speed_uncertainty: 1.30
+    corner_exit_scans: 4
+    corner_cooldown: 2.0
+    corner_max_time: 14.0
+    car_front: 0.400
+    car_rear: 0.135
+
     # ── 조향 ──
-    max_steering_angle_deg: 24.0   # 실측 약 24° (11/19)
+    max_steering_angle_deg: 18.0   # 사용자 지정 보수적 명령 한계
     wheelbase: 0.33                # [m] use_pp_steer. 실측 (11/19)
     lidar_offset_x: 0.29           # [m] LiDAR: 뒷축에서 앞으로 0.29, 바닥에서 0.13 (실측 11/19). pp_steer 를 뒷축 기준으로 계산
     pp_lookahead_min: 0.5          # [m] 목표점 거리 제한

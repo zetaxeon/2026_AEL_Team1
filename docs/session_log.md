@@ -341,3 +341,13 @@
 - 시뮬로 gap_threshold 1.0 vs 1.3 비교 (보정 후 차 모델)
 - 움찔 원인 분석 (g13_r180_nobox bag)
 - 토글(`use_front_block`) 히스테리시스, ydlidar respawn 검토
+
+### 코너 진입 제어기 별도 브랜치 통합 — 2026-12-04 (codex/lidar-corner-entry-18)
+
+- 사용자 요청: 최신 `lidar/integrate-launch`의 9f1e462 기준으로 이 채팅의 코너 제어기만 통합해 새 브랜치에 게시. Jetson 배포는 하지 않음.
+- 정면 벽·출구 확인 → 바깥쪽 준비 → 지연을 고려한 조기 회전 → 라이다 출구 정렬 시 조향 해제. ROS·시뮬이 같은 `DriveController` 사용. 다른 채팅의 trajectory_guard는 제외.
+- `params.yaml`·safe·fast의 조향 한계 18°, `use_corner_entry: true`, 별도 `corner_entry_speed: 0.35`. 기존 속도 계산의 `corner_speed: 1.0`과 분리. 최신 gap 1.3·rate 180·deadman 0.8은 유지. fast는 기존 실차 사용 금지 경고 유지, 주행 검증 제외.
+- Ubuntu VM에서 낮은 우선순위·수치 스레드 1개·한 작업씩 검증. 146 tests passed, gap_follow 빌드 및 localhost ROS 노드 합성 스캔 시험 성공.
+- 폭 0.8~1.2 m 좌우 단독 코너 일반 24/24·노이즈/누락/지연/속도 오차 24/24 통과. 각 묶음의 0.8 m 사례는 6/6 통과, 물리 조향 한계 ±18° 유지.
+- 전체 코스 각 2회·3바퀴: 실측 c1203 2/2, 폭 1.2 m 2/2. 폭 1.0 m 상자 코스는 코너 제어 on/off 모두 0/2로 실패가 남음. 실차 검증 결과가 아님.
+- 상세 조건·한계: `docs/corner_entry_integration.md`, 요약 CSV: `sim_tools/results/corner_entry_20261204/`.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gap follow 자동 평가 — ROS 없이 f1tenth_gym 을 직접 step 하며 gap_follow.core.compute_drive 호출.
+"""Gap follow 자동 평가 — ROS 없이 f1tenth_gym 을 직접 step 하며 DriveController 호출.
 
   python3 sim_tools/eval_gap_follow.py -n 10 --tag baseline --overrides team1_bringup/config/sim_baseline.yaml
   python3 sim_tools/eval_gap_follow.py -n 5 --laps 1 --tag safe --overrides team1_bringup/config/gap_safe.yaml \
@@ -51,7 +51,8 @@ REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(REPO, 'gap_follow'))
 
-from gap_follow.core import GapFollowConfig, compute_drive, limit_steer_rate  # noqa: E402
+from gap_follow.core import GapFollowConfig  # noqa: E402
+from gap_follow.corner_entry import DriveController  # noqa: E402
 from track import Box, PolyTrack, Track  # noqa: E402
 
 sys.path.insert(0, os.path.join(REPO, 'mode_manager'))
@@ -296,6 +297,7 @@ def run_once(env, m, cfg, run, a, record=None):
     cmd_queue = deque()                 # (적용 시각 step, steer, speed)
     steer_cmd, speed_cmd = 0.0, 0.0
     prev_steer = 0.0
+    controller = DriveController()
     steers, cb_ms = [], []
     trace = []
     min_clear = np.inf
@@ -356,13 +358,12 @@ def run_once(env, m, cfg, run, a, record=None):
             dbg = None
             if use_gap:
                 t0 = time.perf_counter()
-                st, sp, dbg = compute_drive(scan, ang_min, ang_inc, cfg, range_min=0.0, range_max=30.0)
-                if cfg.steer_rate_limit_active:     # baseline 은 항상 끔
-                    st = limit_steer_rate(prev_steer, st, np.deg2rad(cfg.max_steer_rate_deg),
-                                          ctrl_every * dt)
+                st, sp, dbg = controller.compute(scan, ang_min, ang_inc, cfg,
+                                                  dt=ctrl_every * dt, range_min=0.0, range_max=30.0)
                 cb_ms.append((time.perf_counter() - t0) * 1e3)
                 steers.append(st)
             else:
+                controller.reset()
                 st = centerline_follow(tr, x, y, yaw, a.follow_lookahead, a.wheelbase, max_steer)
                 sp = a.follow_speed
             prev_steer = st
@@ -399,7 +400,10 @@ def run_once(env, m, cfg, run, a, record=None):
         if progress <= trans_until:
             trans_clear = min(trans_clear, clr)
         if a.trace and k % 5 == 0:
-            trace.append((t, x, y, yaw, obs['linear_vels_x'][0], steer_cmd, speed_cmd, int(use_gap)))
+            trace.append((t, x, y, yaw, obs['linear_vels_x'][0], steer_cmd, speed_cmd, int(use_gap),
+                          controller.phase, controller.direction,
+                          dbg.get('front', np.nan) if dbg else np.nan,
+                          dbg.get('alpha', np.nan) if dbg else np.nan))
 
         if footprint_hit(m, x, y, yaw):
             result = 'collision'
@@ -408,7 +412,7 @@ def run_once(env, m, cfg, run, a, record=None):
             break
 
         s_now, off_now = (float(v) for v in tr.to_track(x, y))
-        if abs(off_now) > tr.width / 2 + OFF_TRACK_MARGIN:
+        if in_camera(s_now) and abs(off_now) > tr.width / 2 + OFF_TRACK_MARGIN:
             # 카메라 구간(벽 없음)으로 트랙을 벗어남. 진행 거리만 보면 바깥을 돌아도 바퀴가 세어지므로 실패 처리
             result = 'off_track'
             col_xy = (x, y)
@@ -434,10 +438,15 @@ def run_once(env, m, cfg, run, a, record=None):
             break
 
     if a.trace:
-        trace.append((t, x, y, yaw, obs['linear_vels_x'][0], steer_cmd, speed_cmd, int(use_gap)))
-        np.savetxt(os.path.join(a.out, f'{a.tag}_{a._map}_{run}_trace.csv'), np.array(trace),
-                   delimiter=',', header='t,x,y,yaw,v,steer_cmd,speed_cmd,lidar',
-                   comments='', fmt='%.4f')
+        trace.append((t, x, y, yaw, obs['linear_vels_x'][0], steer_cmd, speed_cmd, int(use_gap),
+                      controller.phase, controller.direction,
+                      dbg.get('front', np.nan) if dbg else np.nan,
+                      dbg.get('alpha', np.nan) if dbg else np.nan))
+        with open(os.path.join(a.out, f'{a.tag}_{a._map}_{run}_trace.csv'), 'w', newline='') as f:
+            writer = csv.writer(f)
+            writer.writerow(('t', 'x', 'y', 'yaw', 'v', 'steer_cmd', 'speed_cmd', 'lidar',
+                             'corner_phase', 'corner_direction', 'front', 'target_alpha'))
+            writer.writerows(trace)
     laps = len(lap_marks)
     lap_times = np.diff([0.0] + lap_marks).tolist()
     st = np.asarray(steers)
@@ -543,6 +552,12 @@ def main():
         a._map = name
         env = gym.make('f110_gym:f110-v0', map=m['base'], map_ext='.png', num_agents=1,
                        timestep=a.dt, lidar_dist=LIDAR_DIST)
+        env = env.unwrapped  # gym OrderEnforcing.reset does not accept positional poses
+        if a.plant_steer:
+            plant_params = dict(env.params)
+            plant_params.update(s_min=-np.deg2rad(a.plant_steer[1]),
+                                s_max=np.deg2rad(a.plant_steer[0]))
+            env.update_params(plant_params)
         # gym 내장 TTC 충돌(속도 0으로 멈춤)은 끄고 차 외곽-맵 충돌로만 판정.
         # (TTC 판정은 벽에서 0.18m 떨어져 있어도 충돌로 잡는 경우가 있었음)
         for ag in env.sim.agents:

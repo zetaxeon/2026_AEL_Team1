@@ -4,6 +4,9 @@
 gap_follow:
   ros__parameters:
     algorithm: "improved"
+    max_steering_angle_deg: 18.0
+    use_corner_entry: true
+    corner_entry_speed: 0.35
     use_preprocess: true
     use_disparity: true
     use_pp_steer: true

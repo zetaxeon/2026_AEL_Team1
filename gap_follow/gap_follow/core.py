@@ -105,7 +105,7 @@ class GapFollowConfig:
                                          # 12/3 실차 코너 −3~7°, 시뮬 반원 커브 바깥 벽 48~75° (커브에선 안 켜지게)
 
     # ── 조향 ──
-    max_steering_angle_deg: float = 24.0  # 실측 약 24° (11/19)
+    max_steering_angle_deg: float = 18.0  # 12/4 사용자 지정 보수적 앞바퀴 한계
     wheelbase: float = 0.33              # [m] use_pp_steer. 실측 (11/19)
     lidar_offset_x: float = 0.29         # [m] LiDAR 가 뒷축에서 앞으로. 실측 (11/19, 높이 0.13 m)
     pp_lookahead_min: float = 0.5        # [m] use_pp_steer: 목표점 거리를 이 범위로 제한
@@ -129,6 +129,28 @@ class GapFollowConfig:
     side_slow_dist: float = 0.25         # [m] 차 옆면 기준 거리(LiDAR 거리 − 차폭/2)가 이보다 가까우면 감속
     side_min_angle_deg: float = 45.0     # 측면 거리를 볼 각도: |θ| ≥ 이 값 (safety 범위까지)
 
+    # 상태를 가진 코너 진입 제어기(corner_entry.DriveController) 전용
+    use_corner_entry: bool = False
+    corner_detect_distance: float = 2.8
+    corner_turn_distance: float = 1.5
+    corner_open_difference: float = 0.5
+    corner_open_quantile: float = 0.90  # 좁게 보이기 시작한 출구도 준비 단계에서 인식
+    corner_confirm_scans: int = 3
+    corner_outside_offset: float = 0.20
+    corner_wall_margin: float = 0.16
+    corner_path_margin: float = 0.04
+    corner_lookahead: float = 0.85
+    corner_entry_speed: float = 0.35
+    corner_check_distance: float = 0.65
+    corner_turn_delay_min: float = 0.10  # [s] 통신·서보 응답 지연의 예측 범위
+    corner_turn_delay_max: float = 0.23
+    corner_speed_uncertainty: float = 1.30  # 실제/명령 속도의 예측 상한
+    corner_exit_scans: int = 4
+    corner_cooldown: float = 2.0
+    corner_max_time: float = 14.0
+    car_front: float = 0.400
+    car_rear: float = 0.135
+
     @classmethod
     def from_dict(cls, d):
         names = {f.name for f in fields(cls)}
@@ -144,6 +166,25 @@ class GapFollowConfig:
                 raise ValueError(f'{name}={getattr(self, name)!r} (가능: {"|".join(allowed)})')
         if self.max_fill_gap < 0 or self.median_window < 1 or self.max_bridge < 1:
             raise ValueError('max_fill_gap >= 0, median_window >= 1, max_bridge >= 1')
+        positive = ('max_steering_angle_deg', 'wheelbase', 'car_width', 'car_front',
+                    'car_rear', 'corner_detect_distance', 'corner_turn_distance',
+                    'corner_lookahead', 'corner_entry_speed', 'corner_check_distance', 'corner_max_time')
+        if any(not np.isfinite(getattr(self, k)) or getattr(self, k) <= 0 for k in positive):
+            raise ValueError('차량 치수·조향 한계·코너 거리·속도·시간은 유한한 양수여야 함')
+        if self.corner_detect_distance <= self.corner_turn_distance:
+            raise ValueError('corner_detect_distance > corner_turn_distance')
+        if min(self.corner_confirm_scans, self.corner_exit_scans) < 1:
+            raise ValueError('코너 확인 스캔 수 >= 1')
+        if any(not np.isfinite(getattr(self, k)) or getattr(self, k) < 0 for k in
+               ('corner_outside_offset', 'corner_wall_margin', 'corner_path_margin',
+                'corner_open_difference', 'corner_cooldown')):
+            raise ValueError('코너 여유·이동량·유지 시간은 유한한 음이 아닌 값이어야 함')
+        if (not np.isfinite(self.corner_turn_delay_min) or not np.isfinite(self.corner_turn_delay_max)
+                or not 0 <= self.corner_turn_delay_min <= self.corner_turn_delay_max
+                or not np.isfinite(self.corner_speed_uncertainty) or self.corner_speed_uncertainty < 1):
+            raise ValueError('0 <= 코너 최소 지연 <= 최대 지연, 속도 불확실성 >= 1')
+        if not np.isfinite(self.corner_open_quantile) or not 0.5 <= self.corner_open_quantile < 1:
+            raise ValueError('0.5 <= corner_open_quantile < 1')
         return self
 
     @property
