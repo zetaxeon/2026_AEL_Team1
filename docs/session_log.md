@@ -317,3 +317,27 @@
 - ydlidar 노드 `respawn=True`, `respawn_delay=2.0` 추가 검토
 - `use_front_block` 히스테리시스 (켜지면 잠깐 유지) — 0.8 진입 시 출렁임 대응
 - `servo_min` 0.03 으로 0.8 재시험
+
+### 12/4 오후 실차 결과 · 파라미터 반영 — 2026-12-04 (브랜치 lidar/integrate-launch)
+**라이다·전원**
+- `lidar_tea.yaml` `intensity_bit: 16` 추가로 시작 시 Checksum error 후 드라이버가 죽던 문제 해결 (커밋 f074bb4)
+- 배터리 방전으로 젯슨 꺼짐 1회, 교체 후 정상. 오늘 라이다 timeout·Checksum error 도 배터리 영향 의심
+
+**실차 결과** (min_speed 0.3, `use_front_block` on, servo_min 0.03)
+- 0.8, gap 1.0: 기존 배치·반대 방향·박스 위치 변경 모두 통과 → 12/3 0.8 충돌 원인은 왼쪽 조향 제한(servo_min 0.15)으로 확인
+- 직선 흔들림: `max_steer_rate_deg` 360 → 180 으로 줄어듦. 240 은 흔들림·박스 여유 모두 180 보다 나쁨
+- 박스를 살짝 옮긴 배치에서 gap 1.0 은 rate 180·240·360 모두 충돌 → 원인은 늦은 인지
+  (명령 0.8 은 실제 약 1 m/s 라 gap 1 m 기준이면 1초 안에 피해야 함)
+- gap_threshold 1.3, rate 180, 0.8: 그 배치(아슬아슬), 왼쪽 코너(박스 오른쪽), 반대 방향, 직선 지그재그, 박스 없음 모두 통과
+- 박스 없음에서도 중간중간 움찔 (감속 0.8 → 0.3 또는 토글 출렁임 의심, bag 분석 예정)
+- 12/3 시뮬에서 gap 1.5·2.0 이 기존 맵을 깼던 건 보정 전 조건이라, 시뮬로 gap 1.3 재확인 필요
+
+**파라미터 반영**
+- `params.yaml`·`gap_safe.yaml` gap_follow: `gap_threshold` 1.0 → **1.3**, `max_steer_rate_deg` 360.0 → **180.0**
+- `deadman_gate.max_speed` 0.6 → **0.8** (params.yaml, deadman_gate.py 기본값, 런치 파일 주석)
+- core.py 기본값(`GapFollowConfig`)은 그대로. 단위 테스트 86 passed
+
+**다음 할 일**
+- 시뮬로 gap_threshold 1.0 vs 1.3 비교 (보정 후 차 모델)
+- 움찔 원인 분석 (g13_r180_nobox bag)
+- 토글(`use_front_block`) 히스테리시스, ydlidar respawn 검토
