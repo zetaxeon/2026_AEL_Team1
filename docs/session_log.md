@@ -288,3 +288,32 @@
   - 토글은 이 코너를 고치고(실차 모델 0/5 → 4~5/5) 기존 맵(이상적 차)엔 영향 없음. 단 여유가 2~8 cm 로 작음. 기본값 off 유지
   - **더 큰 문제는 차 보정**: 실차 모델로는 기존 w1.0·w1.2 도 토글과 상관없이 상자1(오른쪽 벽 상자)에서 0/5. 원인은 조향 오프셋 −5° (오른쪽)
     → 실차 전 할 일: 서보 중립(trim) 다시 맞추기, 속도 게인(명령 0.6 → 실제 0.78) 확인. 받침대에서 명령 0° 바퀴 각·직선 주행 쏠림 측정
+
+### 12/3 저녁 ~ 12/4 실차 결과 · 파라미터 반영 — 2026-12-04 (브랜치 lidar/integrate-launch)
+**12/3 저녁**
+- 조향 중립: f1tenth_ws `vesc.yaml` `steering_angle_to_servo_offset` 0.5304 → **0.4419** (받침대에서 0° 직진 확인, 원본 `vesc.yaml.bak_1203`).
+  팀 레포 밖(f1tenth_ws)이라 여기에만 기록
+- 박스 있음 + `use_front_block` on 실차:
+  - min_speed 0.5: max_speed 0.5·0.6 모두 박스 충돌
+  - min_speed 0.3: 0.6 통과 (코너 여유 2~3 cm), 0.7 통과 (여유 0~5 cm), 0.8 왼쪽 파인 코너 충돌 2회
+- 0.8 충돌 분석: 진입 시 토글이 켜졌다 꺼졌다 하며 조향 18° → 1° → 18° 출렁임, 이후 조향 21~22° 명령에도 못 돎
+- 원인 가설: 왼쪽 조향이 `servo_min` 0.15 에서 잘림 (왼쪽 약 14°, 오른쪽 약 19°)
+
+**12/4**
+- `servo_min` 0.15 → **0.03** (0.12 → 0.09 → 0.06 → 0.03 단계별, 소리·떨림·간섭 없음, 왼쪽이 오른쪽보다 약간 덜 꺾임).
+  이것도 f1tenth_ws `vesc.yaml` 이라 여기에만 기록
+- 주의: team1_ws 를 source 한 셸에서 f1tenth_ws 를 빌드하면 `f1tenth_ws/install/setup.sh` 에 team1_ws 가 들어가
+  gap_follow 가 수업 패키지로 잡힘 → **f1tenth_ws 빌드는 `env -i` 깨끗한 셸에서**
+- 라이다 드라이버가 Checksum error 후 'read past end of buffer' 로 죽거나 Operation timed out 반복.
+  배터리 부족 의심 (12/3 젯슨 갑자기 꺼짐 포함). 새 네트워크 주소 192.168.50.2 도 12/4 처음 보임. 미해결
+- 0.8 재시험은 배터리 문제로 못 함
+
+**파라미터 반영 (12/4)**
+- `params.yaml`·`gap_safe.yaml` gap_follow: `min_speed` 0.5 → **0.3**, `use_front_block` false → **true**
+- `deadman_gate.max_speed` 기본값 0.5 → **0.6** (실차 통과 최고 속도; params.yaml + 노드 기본값)
+- core.py 기본값(`GapFollowConfig`)은 그대로. 단위 테스트 86 passed
+
+**다음 할 일**
+- ydlidar 노드 `respawn=True`, `respawn_delay=2.0` 추가 검토
+- `use_front_block` 히스테리시스 (켜지면 잠깐 유지) — 0.8 진입 시 출렁임 대응
+- `servo_min` 0.03 으로 0.8 재시험
