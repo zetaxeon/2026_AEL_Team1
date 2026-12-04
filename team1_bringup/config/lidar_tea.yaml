@@ -30,4 +30,5 @@ ydlidar_ros2_driver_node:
     ignore_array: ""
     abnormal_check_count: 4
     intensity: true
+    intensity_bit: 16
     debug: false
