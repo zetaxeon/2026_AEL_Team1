@@ -59,3 +59,8 @@ ros2 launch team1_bringup team1_launch.py lidar_exec:=<수업 LiDAR 노드 실�
 cd ~/team1_ws/src/2026_AEL_Team1
 python3 -m pytest mode_manager lane_follow gap_follow
 ```
+
+
+## 1204_2305_개야무짐 주행본
+
+당시 주행 코드·설정·튜닝 사이트·실행 파일은 [1204_2305_개야무짐/](1204_2305_개야무짐/README.md)에 모아 두었다.

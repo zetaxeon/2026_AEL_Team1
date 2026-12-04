@@ -33,15 +33,15 @@ VESC 장치 내부 설정이 아니라 ROS 변환기 설정이다.
 ## 별도 작업공간에서 빌드
 
 기존 ROS Humble, `~/f1tenth_ws`, `~/team1_ws`의 차량 의존 패키지가 설치된 Jetson 환경을 전제로 한다.
-`snapshots/COLCON_IGNORE`는 저장소 루트 빌드에서 중복 패키지를 찾지 않도록 둔 파일이다.
-아래 빌드는 이 폴더 자체에서 실행한다.
+`COLCON_IGNORE`는 저장소 루트 빌드에서 중복 패키지를 찾지 않도록 둔 파일이다.
+아래 빌드는 이 폴더 자체에서 `--base-paths src`로 패키지를 지정해 실행한다.
 
 ```bash
-cd snapshots/1204_2305_개야무짐
+cd 1204_2305_개야무짐
 source /opt/ros/humble/setup.bash
 source ~/f1tenth_ws/install/setup.bash
 source ~/team1_ws/install/setup.bash
-colcon build --packages-select gap_follow lidar_tuning --symlink-install \
+colcon build --base-paths src --packages-select gap_follow lidar_tuning --symlink-install \
   --executor sequential --allow-overriding gap_follow
 ```
 
@@ -49,3 +49,9 @@ colcon build --packages-select gap_follow lidar_tuning --symlink-install \
 업로드 검증에서는 이 파일을 실행하지 않았으며 기존 차량 프로세스와 설정을 변경하지 않았다.
 원본은 ROS domain 93 / localhost, `/corner_trial/gap_follow` 노드와 차량 장치 경로를 사용한다.
 검증 결과는 `UPLOAD_VALIDATION.json`에 기록한다.
+
+## 폴더 정리
+
+주행 코드·전체 설정·저장 프로필·사이트·실행 파일을 이 최상위 폴더에 모았다.
+저장 프로필은 `profiles/ros/`를 원본으로 사용하며 저장소 밖의 중복 파일은 제거했다.
+설정 설명은 [1204_2305_개야무짐_설정.md](docs/1204_2305_개야무짐_설정.md)에 있다.
