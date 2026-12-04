@@ -1,0 +1,24 @@
+{
+  "date": "2026-12-04",
+  "profile": "1204_2305_개야무짐",
+  "source_and_installed_core_sha256_match": true,
+  "archive_file_hashes_verified": true,
+  "profile_matches_repository_saved_files": true,
+  "python_syntax": "PASS",
+  "bash_syntax": "PASS",
+  "javascript_syntax": "PASS",
+  "jetson_isolated_temp_tests": {
+    "passed": 101,
+    "subtests_passed": 14
+  },
+  "jetson_isolated_temp_build": {
+    "packages": [
+      "gap_follow",
+      "lidar_tuning"
+    ],
+    "result": "PASS",
+    "note": "setuptools warns about legacy tests_require metadata; build succeeds"
+  },
+  "vehicle_processes_started": false,
+  "operating_workspace_modified": false
+}
