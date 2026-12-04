@@ -18,8 +18,9 @@ gap_follow:
     gap_threshold: 1.0
     min_gap_width: 0.31
     target_mode: "center"   # balanced 는 시뮬 b0.4 0/5 (docs 7장)
+    use_front_block: true   # 12/4: 12/3 실차 코너(정면 벽 파인 곳) 대응. 실차 박스+코너 0.6·0.7 통과
     pp_lookahead_max: 1.5   # 11/22: 1.75 → 1.5 (docs 7-5)
     max_steer_rate_deg: 360.0
     max_speed: 1.0          # 실차 첫 주행 1.0 이하
-    min_speed: 0.5
+    min_speed: 0.3          # 12/4 0.5 → 0.3 (실차 0.5 면 박스 충돌)
     side_slow_dist: 0.25
