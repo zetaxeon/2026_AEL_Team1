@@ -341,3 +341,8 @@
 - 시뮬로 gap_threshold 1.0 vs 1.3 비교 (보정 후 차 모델)
 - 움찔 원인 분석 (g13_r180_nobox bag)
 - 토글(`use_front_block`) 히스테리시스, ydlidar respawn 검토
+
+
+## 2026-12-04 — 개야무짐 저장 설정 업로드
+
+사용자 요청으로 Jetson의 `1204_2305_개야무짐.json`·`.yaml` 원본을 `team1_bringup/config/`에 보관했다. 원본 바이트·해시를 비교했으며 기본 설정과 실행 코드는 변경하지 않았다. 설정 범위와 별도 코너 속도는 `docs/gaeyamjim_profile.md` 참조.
