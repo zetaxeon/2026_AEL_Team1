@@ -1,5 +1,5 @@
 {
-  "branch": "lidar/Seongjae",
+  "branch": "lidar/Seongjae-multistage-20261205",
   "entries": [
     {
       "name": "기존 통합",
@@ -25,6 +25,16 @@
       "corner_controller": "gap stability V2 + neutral release + conservative reverse recovery (default off) + advanced UI",
       "launch": "run_lidar_auto.sh",
       "local_editor": "offline_console.py"
+    },
+    {
+      "name": "1205 2단계 경로 예측",
+      "path": "1205_2단계_경로예측",
+      "source": "simulation-selected planner 388e980 + isolated field adapter",
+      "proven_car_version": false,
+      "corner_controller": "20deg two-stage swept-path prediction",
+      "launch": "run_lidar_auto.sh",
+      "default_autonomy_speed_cap_mps": 1.0,
+      "live_ros_build_verified": false
     }
   ],
   "root_packages_retained_for_existing_workspace": true
