@@ -6,7 +6,7 @@ mode_manager:
     wall_dist_thresh: 0.8          # [m] 덕트 입구 폭 1.3~1.5 m 면 가운데에서 벽까지 0.65~0.75 (여유 작음)
     enter_count: 5
     exit_count: 10
-    allow_return: true
+    allow_return: false            # 12/5: 덕트→카메라 복귀는 EXIT 가 맡음 (옛 규칙은 덕트 안에서 노란색을 보고 잘못 넘어감)
     left_angle_deg: 90.0
     right_angle_deg: -90.0
     sector_half_width_deg: 10.0
