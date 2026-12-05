@@ -36,23 +36,51 @@ from lane_follower_core import LaneFollowerCore
 MAX_SPEED_CAP = 2.0
 
 class DarkFallbackLabeler:
-    """Run lane_auto as is; only when no radius gives a target, retry with a lower HSV value (brightness) floor.
-    Bright-floor results are therefore unchanged. 12/5: after the duct the floor is dark and the tape reads V ~80
-    (floor V ~29), below the normal floor of 120, so no tape pixel passed."""
-    def __init__(self, lab, v_min):
-        self.lab, self.v_min, self.used = lab, int(v_min), 0
-    def label_image(self, img):
+    """Wraps lane_auto.LaneLabeler with two fixes found on the car (12/5), both no-ops when lane_auto already works:
+
+    1. dark floor: only when no radius gives a target, retry with a lower HSV value floor (v_min). After the duct the
+       floor is dark and the tape reads V ~80 (floor V ~29), below the normal 120.
+    2. single-tape side memory: when only one tape is seen, keep the side it had in the previous frames (gap < hold_s)
+       instead of re-seeding it from the sign of y. At the corner right after the duct the one visible tape crosses in
+       front of the car; re-seeding flipped it left -> right and the target jumped -0.3 -> +0.9 m (drove off the tape).
+    """
+    def __init__(self, lab, v_min, hold_s=0.5):
+        self.lab, self.v_min, self.hold_s, self.used, self.flips_fixed = lab, int(v_min), float(hold_s), 0, 0
+        self.side, self.side_t = None, None
+
+    @staticmethod
+    def _found(d):
+        return any(d.get(r, {}).get('method', 'none') != 'none' for r in la.RADII)
+
+    def label_image(self, img, t=None):
         d = self.lab.label_image(img)
-        if self.v_min <= 0 or any(d.get(r, {}).get('method', 'none') != 'none' for r in la.RADII):
+        if self.v_min > 0 and not self._found(d):
+            lo = la.HSV_LO
+            try:
+                la.HSV_LO = (lo[0], lo[1], self.v_min); d2 = self.lab.label_image(img)
+            finally:
+                la.HSV_LO = lo
+            if self._found(d2):
+                self.used += 1; d = d2
+        if self.hold_s <= 0:
             return d
-        lo = la.HSV_LO
-        try:
-            la.HSV_LO = (lo[0], lo[1], self.v_min); d2 = self.lab.label_image(img)
-        finally:
-            la.HSV_LO = lo
-        if any(d2.get(r, {}).get('method', 'none') != 'none' for r in la.RADII):
-            self.used += 1; return d2
+        t = time.monotonic() if t is None else t
+        L, R = d['masks']; hasL, hasR = bool(L.any()), bool(R.any())
+        if hasL and hasR:
+            self.side = None
+        elif hasL or hasR:
+            now_side = 'L' if hasL else 'R'
+            if self.side is not None and self.side != now_side and t - self.side_t < self.hold_s:
+                M = L if hasL else R; Z = np.zeros_like(M)
+                L2, R2 = (M, Z) if self.side == 'L' else (Z, M)
+                d2 = la.targets_from_sides(L2, R2, self.lab.fov)
+                for k in ('ambiguous_pieces', 'dropped_pieces'): d2[k] = d.get(k)
+                d2['masks'] = (L2, R2); d = d2; self.flips_fixed += 1
+            else:
+                self.side = now_side
+            self.side_t = t
         return d
+
 
 class CameraLaneFollower(Node):
     def __init__(self):
@@ -78,13 +106,14 @@ class CameraLaneFollower(Node):
         P('debug_lost_dir', '')
         # retry with this HSV value floor when nothing is found (dark floor after the duct). 0 = off
         P('dark_v_min', 0)
+        P('single_side_hold_s', 0.5)   # keep a lone tape's side for this long (0 = off)
         # debug: save every frame (with or without target) at this period, name has ok/target. 0 = off
         P('debug_all_period_s', 0.0)
         g = lambda n: self.get_parameter(n).value
         if not g('ost_path') or not g('ground_transform_path'):
             raise SystemExit('set ost_path and ground_transform_path')
         speed = min(float(g('speed')), MAX_SPEED_CAP)
-        self.labeler = DarkFallbackLabeler(la.LaneLabeler(g('ost_path'), np.load(g('ground_transform_path'))), g('dark_v_min'))
+        self.labeler = DarkFallbackLabeler(la.LaneLabeler(g('ost_path'), np.load(g('ground_transform_path'))), g('dark_v_min'), g('single_side_hold_s'))
         self.core = LaneFollowerCore(self.labeler,
                                      wheelbase=g('wheelbase'), speed=speed, min_speed=min(g('min_speed'), speed),
                                      max_steer=g('max_steer'), max_jump_m=g('max_jump_m'), smooth=g('smooth'),
@@ -101,7 +130,7 @@ class CameraLaneFollower(Node):
         self.create_timer(float(g('log_period_s')), self.report)
         self.last_image_rx = None; self.stopped = True
         self.crawl_m = max(0.0, float(g('lost_crawl_m'))); self.crawl_speed = max(0.0, min(float(g('lost_crawl_speed')), speed))
-        self.last_steer = None; self.lost_since = None; self.crawling = False
+        self.last_steer = None; self.lost_since = None; self.crawling = False; self.last_method = None
         self.crawl_max_steer = abs(float(g('lost_crawl_max_steer')))
         self.crawl_entry_steer = abs(float(g('lost_crawl_entry_max_steer'))); self.crawl_min_track = float(g('lost_crawl_min_track_s')); self.ok_run_start = None; self.last_ok_rx = None; self.crawl_allowed = False
         self.dbg_dir = str(g('debug_lost_dir')); self.dbg_last = 0.0; self.dbg_n = 0
@@ -133,7 +162,7 @@ class CameraLaneFollower(Node):
             cv2.imwrite(f"{self.dbg_dir}/all_{now:.2f}_{tag}.jpg", bgr, [cv2.IMWRITE_JPEG_QUALITY, 80])
         if o['ok']:
             self.publish(o['speed'], o['steer']); self.stopped = False
-            self.last_steer = o['steer']; self.lost_since = None; self.crawling = False
+            self.last_steer = o['steer']; self.lost_since = None; self.crawling = False; self.last_method = o['method']
             if self.last_ok_rx is None or now - self.last_ok_rx > float(self.get_parameter('target_timeout_s').value):
                 self.ok_run_start = now
             self.last_ok_rx = now
@@ -153,7 +182,8 @@ class CameraLaneFollower(Node):
         now = self.now_s()
         no_image = self.last_image_rx is None or now - self.last_image_rx > self.image_timeout
         stale = self.core.stale(now)
-        self.pub_status.publish(String(data='no_image' if no_image else ('lost' if stale else 'ok')))
+        # 'ok_both' = the last accepted target came from both tapes (mode_manager uses it at the duct exit)
+        self.pub_status.publish(String(data='no_image' if no_image else ('lost' if stale else ('ok_both' if self.last_method == 'both' else 'ok'))))
         if stale and not no_image and self.crawl_m > 0.0 and self.crawl_speed > 0.0 and self.last_steer is not None:
             if self.lost_since is None:
                 self.lost_since = now
@@ -183,7 +213,7 @@ class CameraLaneFollower(Node):
         self.get_logger().info(
             f"frames {st['frames']} ok {st['ok']} | proc ms mean {pr.mean():.1f} p95 {np.percentile(pr, 95):.1f} max {pr.max():.1f}"
             + (f" | stamp->decision ms mean {e2e.mean():.1f} p95 {np.percentile(e2e, 95):.1f}" if len(e2e) else '')
-            + f" | radius {st['radii']} | rejected {st['reasons']} | stops {st['stops']} | dark retry used {self.labeler.used}")
+            + f" | radius {st['radii']} | rejected {st['reasons']} | stops {st['stops']} | dark retry used {self.labeler.used} | side flips held {self.labeler.flips_fixed}")
         self.stats = dict(frames=0, ok=0, proc=[], e2e=[], radii={}, reasons={}, stops=st['stops'])
 
 def main():

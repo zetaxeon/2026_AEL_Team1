@@ -48,7 +48,8 @@ class ModeManager(Node):
         p('exit_open_dist', 0.0)        # [m] 한쪽만 이보다 멀어도 출구. 0 = 끔
         p('exit_speed', 0.5)            # [m/s] EXIT 동안 직진 속도
         p('exit_max_m', 2.0)            # [m] 이만큼 가도 테이프를 못 잡으면 정지
-        p('exit_lane_seen_s', 0.2)      # [s] EXIT 에서 카메라 'ok' 가 이만큼 이어지면 카메라로  # 놓침 전환에 양쪽 벽 모두 lane_lost_wall_dist 안             # [s] 카메라 'ok' 가 이만큼 이어져야 '다시 봄'   # ±[deg] 밖은 안 봄 (TEA 차 뒤 부품 차단, 시뮬과 같게)
+        p('exit_lane_seen_s', 0.2)      # [s] EXIT 에서 카메라 'ok' 가 이만큼 이어지면 카메라로
+        p('exit_needs_both', False)     # EXIT → 카메라는 양쪽 테이프로 잡은 목표점('ok_both')일 때만  # 놓침 전환에 양쪽 벽 모두 lane_lost_wall_dist 안             # [s] 카메라 'ok' 가 이만큼 이어져야 '다시 봄'   # ±[deg] 밖은 안 봄 (TEA 차 뒤 부품 차단, 시뮬과 같게)
 
         g = lambda n: self.get_parameter(n).value
         self.switcher = SectionSwitcher(
@@ -64,6 +65,7 @@ class ModeManager(Node):
         )
         self.exit_speed = g('exit_speed'); self.exit_max_m = g('exit_max_m'); self.exit_lane_seen_s = g('exit_lane_seen_s'); self.exit_since = None
         self.lane_lost_s = g('lane_lost_s'); self.lane_ok_s = g('lane_ok_s'); self.cam_ok_since = None
+        self.exit_needs_both = g('exit_needs_both'); self.cam_both_since = None
         self.cam_status = None; self.cam_status_t = None; self.cam_lost_since = None; self.cam_was_ok = False
         self.left_deg = g('left_angle_deg')
         self.right_deg = g('right_angle_deg')
@@ -99,7 +101,7 @@ class ModeManager(Node):
         right = sector_min(*args, self.right_deg, self.half_w, **kw)
         prev = self.switcher.mode
         lost = self._lane_lost()
-        mode = self.switcher.update(left, right, lane_lost=lost, lane_ok=self._lane_ok(), lane_seen=self._lane_ok(self.exit_lane_seen_s))
+        mode = self.switcher.update(left, right, lane_lost=lost, lane_ok=self._lane_ok(), lane_seen=self._lane_seen_exit())
         if mode == EXIT and prev == LIDAR:      # 출구 직진 예산(exit_max_m)은 덕트에서 나올 때 한 번 시작, 재진입은 이어서
             self.exit_since = self.get_clock().now().nanoseconds * 1e-9
         if mode != prev:
@@ -112,16 +114,21 @@ class ModeManager(Node):
     def _on_cam_status(self, msg):
         now = self.get_clock().now().nanoseconds * 1e-9
         self.cam_status, self.cam_status_t = msg.data, now
-        if msg.data == 'ok':
+        if msg.data in ('ok', 'ok_both'):
             self.cam_was_ok = True; self.cam_lost_since = None
             if self.cam_ok_since is None:
                 self.cam_ok_since = now
+            if msg.data == 'ok_both':
+                if self.cam_both_since is None:
+                    self.cam_both_since = now
+            else:
+                self.cam_both_since = None
         elif msg.data == 'lost':
-            self.cam_ok_since = None
+            self.cam_ok_since = None; self.cam_both_since = None
             if self.cam_lost_since is None:
                 self.cam_lost_since = now
         else:                      # no_image 등: 놓침 아님 (카메라 고장은 그냥 정지)
-            self.cam_lost_since = None; self.cam_ok_since = None
+            self.cam_lost_since = None; self.cam_ok_since = None; self.cam_both_since = None
 
     def _lane_ok(self, need_s=None):
         """카메라가 테이프를 lane_ok_s 이상 계속 보고 있음 (상태 토픽이 0.5 s 넘게 끊기면 아님)"""
@@ -129,6 +136,14 @@ class ModeManager(Node):
         fresh = self.cam_status_t is not None and now - self.cam_status_t < 0.5
         need = self.lane_ok_s if need_s is None else need_s
         return fresh and self.cam_ok_since is not None and now - self.cam_ok_since >= need
+
+    def _lane_seen_exit(self):
+        """EXIT 에서 카메라로 넘길 조건: exit_lane_seen_s 동안 계속 'ok' (exit_needs_both 면 'ok_both')"""
+        if not self.exit_needs_both:
+            return self._lane_ok(self.exit_lane_seen_s)
+        now = self.get_clock().now().nanoseconds * 1e-9
+        fresh = self.cam_status_t is not None and now - self.cam_status_t < 0.5
+        return fresh and self.cam_both_since is not None and now - self.cam_both_since >= self.exit_lane_seen_s
 
     def _lane_lost(self):
         """VISION 구간에서 테이프를 본 적이 있고, 그 뒤 'lost' 가 lane_lost_s 이상 이어짐 (상태 토픽이 0.5 s 넘게 끊기면 아님)"""
