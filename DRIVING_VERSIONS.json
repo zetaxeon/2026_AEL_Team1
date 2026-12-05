@@ -19,12 +19,14 @@
     },
     {
       "name": "최신 수정본",
-      "path": "최신_수정본",
+      "path": "archive_시행착오/최신_수정본",
       "source": "AGY local improvements on proven baseline",
       "proven_car_version": false,
       "corner_controller": "gap stability V2 + neutral release + conservative reverse recovery (default off) + advanced UI",
       "launch": "run_lidar_auto.sh",
-      "local_editor": "offline_console.py"
+      "local_editor": "offline_console.py",
+      "archived": true,
+      "note": "12/5 실차 테스트 1/5 완주(20%)로 보류, 발표 참고용 아카이브 이동"
     },
     {
       "name": "1205_1710_카메라통합용_original",
