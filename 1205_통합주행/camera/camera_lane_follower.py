@@ -78,6 +78,8 @@ class CameraLaneFollower(Node):
         P('debug_lost_dir', '')
         # retry with this HSV value floor when nothing is found (dark floor after the duct). 0 = off
         P('dark_v_min', 0)
+        # debug: save every frame (with or without target) at this period, name has ok/target. 0 = off
+        P('debug_all_period_s', 0.0)
         g = lambda n: self.get_parameter(n).value
         if not g('ost_path') or not g('ground_transform_path'):
             raise SystemExit('set ost_path and ground_transform_path')
@@ -104,6 +106,7 @@ class CameraLaneFollower(Node):
         self.crawl_entry_steer = abs(float(g('lost_crawl_entry_max_steer'))); self.crawl_min_track = float(g('lost_crawl_min_track_s')); self.ok_run_start = None; self.last_ok_rx = None; self.crawl_allowed = False
         self.dbg_dir = str(g('debug_lost_dir')); self.dbg_last = 0.0; self.dbg_n = 0
         if self.dbg_dir: Path(self.dbg_dir).mkdir(parents=True, exist_ok=True)
+        self.dbg_all = float(g('debug_all_period_s')); self.dbg_all_last = 0.0
         self.stats = dict(frames=0, ok=0, proc=[], e2e=[], radii={}, reasons={}, stops=0)
         self.get_logger().warn(f"publishing to {topic} (dry_run={g('dry_run')}), straight {speed:.2f} / corner {min(g('min_speed'), speed):.2f} m/s, max_steer {g('max_steer'):.2f} rad")
 
@@ -124,6 +127,10 @@ class CameraLaneFollower(Node):
         bgr = cv2.resize(cv2.cvtColor(mosaic, cv2.COLOR_BayerBG2BGR), la.WORK, interpolation=cv2.INTER_AREA)
         o = self.core.process(bgr, now)
         st = self.stats; st['frames'] += 1
+        if self.dbg_dir and self.dbg_all > 0 and now - self.dbg_all_last >= self.dbg_all:
+            self.dbg_all_last = now
+            tag = f"ok_{o['method'][:5]}_x{o['x']:.2f}_y{o['y']:+.2f}_r{o['r']}" if o['ok'] else f"no_{o.get('reason', '')}"
+            cv2.imwrite(f"{self.dbg_dir}/all_{now:.2f}_{tag}.jpg", bgr, [cv2.IMWRITE_JPEG_QUALITY, 80])
         if o['ok']:
             self.publish(o['speed'], o['steer']); self.stopped = False
             self.last_steer = o['steer']; self.lost_since = None; self.crawling = False
