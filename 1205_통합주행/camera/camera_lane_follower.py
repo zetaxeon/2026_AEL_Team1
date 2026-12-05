@@ -71,6 +71,9 @@ class CameraLaneFollower(Node):
         # crawl only after the lane was tracked continuously this long (straight run into the duct entry).
         # A short, shaky track (e.g. leaving the duct at an angle) means stop instead (12/5: crawled off the tape)
         P('lost_crawl_min_track_s', 2.0)
+        # ...and only when the car was going nearly straight (duct entry ~+0.05..+0.09 rad). Losing the lane in a curve
+        # and creeping straight drives off the outside (12/5 run 10: lost at +0.28 rad after the duct exit)
+        P('lost_crawl_entry_max_steer', 0.12)
         # debug: save what the camera saw when it has no valid target (max 2 per s, 400 files). '' = off
         P('debug_lost_dir', '')
         # retry with this HSV value floor when nothing is found (dark floor after the duct). 0 = off
@@ -98,7 +101,7 @@ class CameraLaneFollower(Node):
         self.crawl_m = max(0.0, float(g('lost_crawl_m'))); self.crawl_speed = max(0.0, min(float(g('lost_crawl_speed')), speed))
         self.last_steer = None; self.lost_since = None; self.crawling = False
         self.crawl_max_steer = abs(float(g('lost_crawl_max_steer')))
-        self.crawl_min_track = float(g('lost_crawl_min_track_s')); self.ok_run_start = None; self.last_ok_rx = None; self.crawl_allowed = False
+        self.crawl_entry_steer = abs(float(g('lost_crawl_entry_max_steer'))); self.crawl_min_track = float(g('lost_crawl_min_track_s')); self.ok_run_start = None; self.last_ok_rx = None; self.crawl_allowed = False
         self.dbg_dir = str(g('debug_lost_dir')); self.dbg_last = 0.0; self.dbg_n = 0
         if self.dbg_dir: Path(self.dbg_dir).mkdir(parents=True, exist_ok=True)
         self.stats = dict(frames=0, ok=0, proc=[], e2e=[], radii={}, reasons={}, stops=0)
@@ -148,9 +151,11 @@ class CameraLaneFollower(Node):
             if self.lost_since is None:
                 self.lost_since = now
                 tracked = (self.last_ok_rx - self.ok_run_start) if (self.last_ok_rx is not None and self.ok_run_start is not None) else 0.0
-                self.crawl_allowed = tracked >= self.crawl_min_track
+                straight = abs(self.last_steer) <= self.crawl_entry_steer
+                self.crawl_allowed = tracked >= self.crawl_min_track and straight
                 if not self.crawl_allowed:
-                    self.get_logger().warn(f'lane lost after only {tracked:.1f} s of tracking: no crawl, stop')
+                    why = f'only {tracked:.1f} s of tracking' if tracked < self.crawl_min_track else f'steering {self.last_steer:+.2f} rad (curve)'
+                    self.get_logger().warn(f'lane lost after {why}: no crawl, stop')
             if self.crawl_allowed and (now - self.lost_since) * self.crawl_speed < self.crawl_m:
                 self.publish(self.crawl_speed, max(-self.crawl_max_steer, min(self.crawl_max_steer, self.last_steer)))
                 if not self.crawling:

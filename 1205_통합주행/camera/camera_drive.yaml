@@ -24,6 +24,7 @@ camera_lane_follower:
     lost_crawl_m: 1.5
     lost_crawl_speed: 0.5          # [m/s]
     lost_crawl_max_steer: 0.1      # [rad] 약 6°
+    lost_crawl_entry_max_steer: 0.12  # [rad] 놓치기 직전 조향이 이 안(거의 직진)일 때만 직진. 커브에서 놓치면 정지 (12/5: +0.28 에서 직진 → 경계선 쪽)
     lost_crawl_min_track_s: 2.0    # [s] 테이프를 이만큼 계속 따라오다 놓쳤을 때만 직진 (덕트 입구). 아니면 바로 정지
     #   12/5 덕트 출구: 비스듬히 나와 테이프를 잠깐 잡았다 놓치고 직진 → 테이프 밖으로 나감
     # 어두운 바닥(덕트 뒤)에서 테이프 밝기 V ≈ 80 (바닥 29) → 기본 기준 120 을 못 넘음. 아무것도 못 찾았을 때만 이 기준으로 한 번 더
