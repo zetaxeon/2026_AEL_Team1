@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-05",
+  "host": "macOS, existing Python environment",
+  "unit_tests": 23,
+  "node_tests": "ROS API doubles; not live DDS/ROS build",
+  "frozen_planner_recorded_scan_parity": {
+    "n": 24,
+    "beams": 1515,
+    "max_abs_difference": 0.0
+  },
+  "shell_syntax": "build/run/stop scripts checked with bash -n",
+  "live_ros_build": false,
+  "jetson_deployed": false,
+  "vehicle_run": false,
+  "limitation": "Ubuntu VM was not running; ROS Humble colcon build and hardware integration remain to be checked on target"
+}

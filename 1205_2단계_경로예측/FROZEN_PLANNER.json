@@ -1,0 +1,14 @@
+{
+  "description": "Frozen simulation-selected planner files; field adapter is separate.",
+  "source_hashes": {
+    "__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "core.py": "1d6894e053a8066cf6d9c0a644c669501a27fd5875439ebbd95090a627b4b700",
+    "unified_controller.py": "3c51dfae9a37073b46958c73e47ab226a8ffb8aeae70e5c5dae8ecaf080af709",
+    "gap_stability.py": "da530083e66cbab0a1247ba982f1fe8edf0d16134220146dac69ffe3c406e32a",
+    "trajectory_multistage.py": "388e980ab5293d58ab599c570e1df7aa23b53d35971578a982feb4d7827b92fb"
+  },
+  "planner_options": {
+    "braking_deceleration": 1.5
+  },
+  "nominal_steering_limit_deg": 20
+}

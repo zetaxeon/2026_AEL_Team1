@@ -1,0 +1,204 @@
+{
+  "base15": {
+    "passed": [
+      3,
+      7
+    ],
+    "collisions": 6,
+    "timeouts": 0,
+    "rows": [
+      {
+        "run": 1,
+        "reason": "surface_collision",
+        "time": 9.5
+      },
+      {
+        "run": 2,
+        "reason": "surface_collision",
+        "time": 6.65
+      },
+      {
+        "run": 3,
+        "reason": "finish_plane",
+        "time": 7.35
+      },
+      {
+        "run": 4,
+        "reason": "surface_collision",
+        "time": 7.2
+      },
+      {
+        "run": 5,
+        "reason": "surface_collision",
+        "time": 8.9
+      },
+      {
+        "run": 6,
+        "reason": "surface_collision",
+        "time": 6.15
+      },
+      {
+        "run": 7,
+        "reason": "finish_plane",
+        "time": 13.15
+      },
+      {
+        "run": 8,
+        "reason": "surface_collision",
+        "time": 6.0
+      }
+    ]
+  },
+  "base18": {
+    "passed": [
+      3,
+      7
+    ],
+    "collisions": 6,
+    "timeouts": 0,
+    "rows": [
+      {
+        "run": 1,
+        "reason": "surface_collision",
+        "time": 9.25
+      },
+      {
+        "run": 2,
+        "reason": "surface_collision",
+        "time": 6.65
+      },
+      {
+        "run": 3,
+        "reason": "finish_plane",
+        "time": 7.35
+      },
+      {
+        "run": 4,
+        "reason": "surface_collision",
+        "time": 7.2
+      },
+      {
+        "run": 5,
+        "reason": "surface_collision",
+        "time": 8.55
+      },
+      {
+        "run": 6,
+        "reason": "surface_collision",
+        "time": 6.15
+      },
+      {
+        "run": 7,
+        "reason": "finish_plane",
+        "time": 12.75
+      },
+      {
+        "run": 8,
+        "reason": "surface_collision",
+        "time": 6.0
+      }
+    ]
+  },
+  "primary18": {
+    "passed": [
+      3,
+      7
+    ],
+    "collisions": 0,
+    "timeouts": 6,
+    "rows": [
+      {
+        "run": 1,
+        "reason": "timeout",
+        "time": 24.95
+      },
+      {
+        "run": 2,
+        "reason": "timeout",
+        "time": 24.95
+      },
+      {
+        "run": 3,
+        "reason": "finish_plane",
+        "time": 8.15
+      },
+      {
+        "run": 4,
+        "reason": "timeout",
+        "time": 24.95
+      },
+      {
+        "run": 5,
+        "reason": "timeout",
+        "time": 24.95
+      },
+      {
+        "run": 6,
+        "reason": "timeout",
+        "time": 24.95
+      },
+      {
+        "run": 7,
+        "reason": "finish_plane",
+        "time": 13.0
+      },
+      {
+        "run": 8,
+        "reason": "timeout",
+        "time": 24.95
+      }
+    ]
+  },
+  "legacy18": {
+    "passed": [
+      3,
+      4,
+      7
+    ],
+    "collisions": 0,
+    "timeouts": 5,
+    "rows": [
+      {
+        "run": 1,
+        "reason": "timeout",
+        "time": 24.95
+      },
+      {
+        "run": 2,
+        "reason": "timeout",
+        "time": 24.95
+      },
+      {
+        "run": 3,
+        "reason": "finish_plane",
+        "time": 6.6
+      },
+      {
+        "run": 4,
+        "reason": "finish_plane",
+        "time": 12.85
+      },
+      {
+        "run": 5,
+        "reason": "timeout",
+        "time": 24.95
+      },
+      {
+        "run": 6,
+        "reason": "timeout",
+        "time": 24.95
+      },
+      {
+        "run": 7,
+        "reason": "finish_plane",
+        "time": 12.45
+      },
+      {
+        "run": 8,
+        "reason": "timeout",
+        "time": 24.95
+      }
+    ]
+  },
+  "limitation": "Interpolated walls and ICP geometry are hypotheses; these partial paths are not real track lap completion."
+}
