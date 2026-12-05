@@ -23,7 +23,7 @@ vesc_to_odom_node:
     base_frame: base_link
     publish_tf: true
     use_servo_cmd_to_calc_angular_velocity: true
-    wheelbase: 0.25
+    wheelbase: 0.33
 throttle_interpolator:
   ros__parameters:
     rpm_input_topic: commands/motor/unsmoothed_speed
