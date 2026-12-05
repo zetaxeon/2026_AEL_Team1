@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-05",
+  "status": "prepared_offline_awaiting_jetson_power",
+  "site_tests": 30,
+  "http_tests": "temporary local HTTP servers and fake ROS/backend/filesystem fixtures",
+  "javascript_syntax_checked": true,
+  "old_workspaces_modified": false,
+  "old_site_modified": false,
+  "old_selection_modified": false,
+  "jetson_installation_done": false,
+  "target_ros_build_done": false,
+  "site_activated_on_jetson": false,
+  "vehicle_started": false
+}

@@ -61,6 +61,12 @@ bash stop_trial_drive.sh
 
 `bags/drive_날짜_시간/`에 스캔·지령·속도/서보 명령·odom·조이스틱·판단 상태·파라미터 이벤트를 자동 기록한다. 기록기가 실패하면3초 뒤 새 경로로 재시작한다. bag과 실행 로그는 Git에서 제외한다. 기존 사이트의 실행 버전 선택이나 현재 파라미터는 변경하지 않았다.
 
+## 기존 사이트에서 선택하기 위한 준비
+
+[site_integration](site_integration/README.md)에 별도 사이트 코드와 `prepare_site.sh`를 추가했다. 기존4개 주행본과 현재 선택을 보존하면서 새 버전을 등록하고, 선택에 따라 대상 ROS 노드와 설정 화면을 바꾸는 구성이다. **젯슨이 꺼져 있어 실제 설치·빌드·사이트 반영은 대기 중**이다. GitHub의 `DRIVING_VERSIONS.json`에 등록된 것만으로 장치의 사이트에 자동 추가되지는 않는다.
+
+젯슨이 켜진 뒤 실제 사이트 경로와 실행 상태를 확인하고 준비 스크립트를 사용한다. 이 스크립트도 기존 주행기가 하드웨어를 사용 중이면 중단하며 기존 파일을 덮어쓰지 않는다. 기본 선택을 새 버전으로 자동 전환하지 않고 주행기도 시작하지 않는다.
+
 ## 설정과 검증
 
 실행 파라미터는 `team1_bringup/config/multistage_drive.yaml`, RB gate는 `first_drive_deadman.yaml`/`benchmark_deadman.yaml`, 드라이버 보정은 `manual_10kph_vesc.yaml`에 있다. VESC odom의 wheelbase는0.33m다. 알고리즘 여유0.035m는 장애물 확장 반폭0.19m와 다른 값이다.
