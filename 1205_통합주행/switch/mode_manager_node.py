@@ -99,13 +99,14 @@ class ModeManager(Node):
         prev = self.switcher.mode
         lost = self._lane_lost()
         mode = self.switcher.update(left, right, lane_lost=lost, lane_ok=self._lane_ok(), lane_seen=self._lane_ok(self.exit_lane_seen_s))
-        if mode == EXIT and prev != EXIT:
+        if mode == EXIT and prev == LIDAR:      # 출구 직진 예산(exit_max_m)은 덕트에서 나올 때 한 번 시작, 재진입은 이어서
             self.exit_since = self.get_clock().now().nanoseconds * 1e-9
         if mode != prev:
             why = ' [카메라 테이프 놓침]' if (prev == VISION and mode == LIDAR and lost) else ''
             self.get_logger().info(
                 f'구간 전환 {prev} → {mode} (L={left:.2f} m, R={right:.2f} m){why}')
-            self.cam_was_ok = False   # 다음 구간에서 카메라가 다시 테이프를 봐야 놓침 판정
+            if not (prev == EXIT and mode == VISION):   # EXIT→VISION 은 방금 테이프를 봤으니 유지
+                self.cam_was_ok = False   # 다음 구간에서 카메라가 다시 테이프를 봐야 놓침 판정
 
     def _on_cam_status(self, msg):
         now = self.get_clock().now().nanoseconds * 1e-9

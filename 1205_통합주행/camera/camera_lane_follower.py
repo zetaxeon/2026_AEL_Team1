@@ -35,6 +35,25 @@ from lane_follower_core import LaneFollowerCore
 
 MAX_SPEED_CAP = 2.0
 
+class DarkFallbackLabeler:
+    """Run lane_auto as is; only when no radius gives a target, retry with a lower HSV value (brightness) floor.
+    Bright-floor results are therefore unchanged. 12/5: after the duct the floor is dark and the tape reads V ~80
+    (floor V ~29), below the normal floor of 120, so no tape pixel passed."""
+    def __init__(self, lab, v_min):
+        self.lab, self.v_min, self.used = lab, int(v_min), 0
+    def label_image(self, img):
+        d = self.lab.label_image(img)
+        if self.v_min <= 0 or any(d.get(r, {}).get('method', 'none') != 'none' for r in la.RADII):
+            return d
+        lo = la.HSV_LO
+        try:
+            la.HSV_LO = (lo[0], lo[1], self.v_min); d2 = self.lab.label_image(img)
+        finally:
+            la.HSV_LO = lo
+        if any(d2.get(r, {}).get('method', 'none') != 'none' for r in la.RADII):
+            self.used += 1; return d2
+        return d
+
 class CameraLaneFollower(Node):
     def __init__(self):
         super().__init__('camera_lane_follower')
@@ -54,11 +73,14 @@ class CameraLaneFollower(Node):
         P('lost_crawl_min_track_s', 2.0)
         # debug: save what the camera saw when it has no valid target (max 2 per s, 400 files). '' = off
         P('debug_lost_dir', '')
+        # retry with this HSV value floor when nothing is found (dark floor after the duct). 0 = off
+        P('dark_v_min', 0)
         g = lambda n: self.get_parameter(n).value
         if not g('ost_path') or not g('ground_transform_path'):
             raise SystemExit('set ost_path and ground_transform_path')
         speed = min(float(g('speed')), MAX_SPEED_CAP)
-        self.core = LaneFollowerCore(la.LaneLabeler(g('ost_path'), np.load(g('ground_transform_path'))),
+        self.labeler = DarkFallbackLabeler(la.LaneLabeler(g('ost_path'), np.load(g('ground_transform_path'))), g('dark_v_min'))
+        self.core = LaneFollowerCore(self.labeler,
                                      wheelbase=g('wheelbase'), speed=speed, min_speed=min(g('min_speed'), speed),
                                      max_steer=g('max_steer'), max_jump_m=g('max_jump_m'), smooth=g('smooth'),
                                      target_timeout_s=g('target_timeout_s'), accel=g('accel'), decel=g('decel'))
@@ -149,7 +171,7 @@ class CameraLaneFollower(Node):
         self.get_logger().info(
             f"frames {st['frames']} ok {st['ok']} | proc ms mean {pr.mean():.1f} p95 {np.percentile(pr, 95):.1f} max {pr.max():.1f}"
             + (f" | stamp->decision ms mean {e2e.mean():.1f} p95 {np.percentile(e2e, 95):.1f}" if len(e2e) else '')
-            + f" | radius {st['radii']} | rejected {st['reasons']} | stops {st['stops']}")
+            + f" | radius {st['radii']} | rejected {st['reasons']} | stops {st['stops']} | dark retry used {self.labeler.used}")
         self.stats = dict(frames=0, ok=0, proc=[], e2e=[], radii={}, reasons={}, stops=st['stops'])
 
 def main():

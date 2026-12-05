@@ -64,3 +64,15 @@ def test_exit_back_to_lidar_if_walls_return():
 def test_corner_one_side_open_stays_lidar():
     s = SectionSwitcher(exit_clear_dist=1.5, exit_clear_count=3, initial=LIDAR, return_needs_lane=True)
     for _ in range(30): assert s.update(0.6, 2.5) == LIDAR
+
+
+def test_exit_reentry_when_camera_drops_tape():
+    from switch_logic import EXIT
+    s = SectionSwitcher(exit_clear_dist=1.1, exit_clear_count=3, return_needs_lane=True, initial=LIDAR)
+    for _ in range(3): s.update(3.0, 9.0)
+    assert s.mode == EXIT
+    assert s.update(3.0, 9.0, lane_seen=True) == VISION        # glimpse of tape
+    assert s.update(3.0, 9.0, lane_lost=True) == EXIT          # lost again -> keep going straight
+    assert s.update(3.0, 9.0, lane_seen=True) == VISION
+    assert s.update(3.0, 9.0, lane_ok=True, lane_seen=True) == VISION   # tracked 1 s: exit finished
+    assert s.update(3.0, 9.0, lane_lost=True) == VISION        # later losses are normal VISION behaviour
