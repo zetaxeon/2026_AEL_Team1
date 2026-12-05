@@ -71,7 +71,7 @@ class SectionSwitcher:
             self.mode = LIDAR
             self._hold_return = True
             self._walls_missing = 0
-        elif (self.mode == LIDAR and self.allow_return and not self._hold_return
+        elif (self.mode == LIDAR and self.allow_return and (not self._hold_return or lane_ok)
               and (lane_ok or not self.return_needs_lane)
               and self._walls_missing >= self.exit_count):
             self.mode = VISION

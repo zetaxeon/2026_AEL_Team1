@@ -26,3 +26,11 @@ def test_no_return_inside_duct_without_lane():
     for _ in range(5): s.update(0.6, 0.6)                       # inside duct, hold released
     for _ in range(50): assert s.update(0.85, 0.95) == LIDAR    # walls just over 0.8, no tape
     assert s.update(5.0, 5.0, lane_ok=True) == VISION           # tape back + walls gone (count already met)
+
+
+def test_lane_back_releases_hold_without_duct():
+    # 12/5: lane-lost switch, then car carried back onto the tape (never saw both walls) -> must return
+    s = SectionSwitcher(lane_lost_wall_dist=1.0, exit_count=10, return_needs_lane=True)
+    s.update(5.0, 0.7, lane_lost=True)
+    for _ in range(9): assert s.update(5.0, 5.0, lane_ok=True) == LIDAR
+    assert s.update(5.0, 5.0, lane_ok=True) == VISION
