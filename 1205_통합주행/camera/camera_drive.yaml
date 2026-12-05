@@ -1,0 +1,24 @@
+# 카메라 주행기 파라미터 (1205 통합주행용). 카메라 주행만 바꾸려면 이 파일만 고치면 됨.
+# 코드: camera_lane_follower.py (ROS 노드), lane_follower_core.py (조향·속도), lane_auto.py (차선 검출)
+camera_lane_follower:
+  ros__parameters:
+    image_topic: /flir_camera/image_raw
+    drive_topic: /drive_vision     # mode_manager 가 받아서 고름 (단독 주행 때는 /drive_auto 였음)
+    dry_run: false
+    # 12/3 검증값은 직선 1.8 / 커브 0.9. 이 세트는 VESC 설정(조향 중립 0.4419)이 그때와 다를 수 있어
+    # 처음엔 낮게 시작하고, 확인되면 1.8 / 0.9 로 올림
+    speed: 1.0                     # [m/s] 직선
+    min_speed: 0.7                 # [m/s] 커브
+    max_steer: 0.34                # [rad]
+    accel: 1.5                     # [m/s^2]
+    decel: 3.0                     # [m/s^2]
+    wheelbase: 0.335
+    image_timeout_s: 0.3           # 사진이 이만큼 안 오면 정지
+    target_timeout_s: 0.3          # 믿을 목표점이 이만큼 없으면 정지
+    max_jump_m: 0.25
+    smooth: 0.5
+    log_period_s: 2.0
+    # 테이프를 놓친 뒤 직전 조향으로 천천히 더 가는 거리. 0.0 = 끔 (바로 정지)
+    # 덕트 앞에서 라이다가 벽을 잡기 전에 서 버리면 0.5 정도로 켬
+    lost_crawl_m: 0.0
+    lost_crawl_speed: 0.3          # [m/s]

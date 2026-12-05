@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Camera lane follower for the tape track (ROS 2 Humble, rclpy).
+
+Pipeline per image: bayer_rggb8 -> BGR (cv2.COLOR_BayerBG2BGR) -> 640x400 INTER_AREA -> lane_auto
+(undistort, yellow tape, measured-floor transform) -> target on the centreline at r = 1.5 m (else 1.25,
+else 2.0) -> pure pursuit -> ackermann_msgs/AckermannDriveStamped.
+
+Safety:
+  * dry_run (default true) publishes to /camera_lane/drive_preview, NOT to the drive chain.
+  * With dry_run:=false it publishes to /drive_auto, which the existing deadman_gate passes on only
+    while RB is held; LB teleop keeps priority in ackermann_mux.
+  * A 20 Hz watchdog publishes speed 0 when no image arrived for image_timeout_s or no valid target
+    for target_timeout_s (also enforced by the gate's own 0.3 s timeout).
+  * speed is capped by MAX_SPEED_CAP (2.0 m/s) whatever the parameter says.
+  * lost_crawl_m > 0 (default 0 = off): after losing the lane, creep on at lost_crawl_speed with the
+    last steering for that distance, then stop (see the parameter comment).
+
+Run (files lane_auto.py, lane_follower_core.py and this script in one folder):
+  python3 camera_lane_follower.py --ros-args -p ost_path:=/path/ost.yaml \
+      -p ground_transform_path:=/path/H_i2g_candidate_640.npy
+"""
+import sys, time, math
+from pathlib import Path
+import numpy as np, cv2
+import rclpy
+from rclpy.node import Node
+from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy
+from sensor_msgs.msg import Image
+from ackermann_msgs.msg import AckermannDriveStamped
+from geometry_msgs.msg import PointStamped
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lane_auto as la
+from lane_follower_core import LaneFollowerCore
+
+MAX_SPEED_CAP = 2.0
+
+class CameraLaneFollower(Node):
+    def __init__(self):
+        super().__init__('camera_lane_follower')
+        P = self.declare_parameter
+        P('ost_path', ''); P('ground_transform_path', '')
+        P('image_topic', '/flir_camera/image_raw'); P('drive_topic', '/drive_auto')
+        P('dry_run', True); P('speed', 0.5); P('min_speed', 0.3); P('max_steer', 0.20)
+        P('wheelbase', 0.335); P('image_timeout_s', 0.3); P('target_timeout_s', 0.3)
+        P('max_jump_m', 0.25); P('smooth', 0.5); P('log_period_s', 2.0)
+        P('accel', 0.8); P('decel', 3.0)
+        # Lane-lost crawl (default off): after the target goes stale, keep the last steering at
+        # lost_crawl_speed for lost_crawl_m metres (time x speed), then stop. Gives the LiDAR mode
+        # switch time to see the duct walls instead of stopping just before them. No image -> stop at once.
+        P('lost_crawl_m', 0.0); P('lost_crawl_speed', 0.3)
+        g = lambda n: self.get_parameter(n).value
+        if not g('ost_path') or not g('ground_transform_path'):
+            raise SystemExit('set ost_path and ground_transform_path')
+        speed = min(float(g('speed')), MAX_SPEED_CAP)
+        self.core = LaneFollowerCore(la.LaneLabeler(g('ost_path'), np.load(g('ground_transform_path'))),
+                                     wheelbase=g('wheelbase'), speed=speed, min_speed=min(g('min_speed'), speed),
+                                     max_steer=g('max_steer'), max_jump_m=g('max_jump_m'), smooth=g('smooth'),
+                                     target_timeout_s=g('target_timeout_s'), accel=g('accel'), decel=g('decel'))
+        self.image_timeout = float(g('image_timeout_s'))
+        topic = '/camera_lane/drive_preview' if g('dry_run') else g('drive_topic')
+        self.pub = self.create_publisher(AckermannDriveStamped, topic, 10)
+        self.pub_target = self.create_publisher(PointStamped, '/camera_lane/target', 10)
+        qos = QoSProfile(reliability=ReliabilityPolicy.BEST_EFFORT, history=HistoryPolicy.KEEP_LAST, depth=1)
+        self.create_subscription(Image, g('image_topic'), self.on_image, qos)
+        self.create_timer(0.05, self.watchdog)
+        self.create_timer(float(g('log_period_s')), self.report)
+        self.last_image_rx = None; self.stopped = True
+        self.crawl_m = max(0.0, float(g('lost_crawl_m'))); self.crawl_speed = max(0.0, min(float(g('lost_crawl_speed')), speed))
+        self.last_steer = None; self.lost_since = None; self.crawling = False
+        self.stats = dict(frames=0, ok=0, proc=[], e2e=[], radii={}, reasons={}, stops=0)
+        self.get_logger().warn(f"publishing to {topic} (dry_run={g('dry_run')}), straight {speed:.2f} / corner {min(g('min_speed'), speed):.2f} m/s, max_steer {g('max_steer'):.2f} rad")
+
+    def now_s(self):
+        return self.get_clock().now().nanoseconds * 1e-9
+
+    def publish(self, speed, steer, stamp=None):
+        m = AckermannDriveStamped()
+        m.header.stamp = stamp or self.get_clock().now().to_msg(); m.header.frame_id = 'base_link'
+        m.drive.speed = float(speed); m.drive.steering_angle = float(steer)
+        self.pub.publish(m)
+
+    def on_image(self, msg):
+        t0 = time.perf_counter(); now = self.now_s(); self.last_image_rx = now
+        if msg.encoding != 'bayer_rggb8':
+            self.get_logger().error(f'unexpected encoding {msg.encoding}', throttle_duration_sec=5.0); return
+        mosaic = np.frombuffer(msg.data, np.uint8).reshape(msg.height, msg.step)[:, :msg.width]
+        bgr = cv2.resize(cv2.cvtColor(mosaic, cv2.COLOR_BayerBG2BGR), la.WORK, interpolation=cv2.INTER_AREA)
+        o = self.core.process(bgr, now)
+        st = self.stats; st['frames'] += 1
+        if o['ok']:
+            self.publish(o['speed'], o['steer']); self.stopped = False
+            self.last_steer = o['steer']; self.lost_since = None; self.crawling = False
+            st['ok'] += 1; st['radii'][o['r']] = st['radii'].get(o['r'], 0) + 1
+            pt = PointStamped(); pt.header.stamp = msg.header.stamp; pt.header.frame_id = 'base_link'
+            pt.point.x, pt.point.y = o['x'], o['y']; self.pub_target.publish(pt)
+        else:
+            st['reasons'][o['reason']] = st['reasons'].get(o['reason'], 0) + 1
+        st['proc'].append((time.perf_counter() - t0) * 1e3)
+        stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        if stamp > 0: st['e2e'].append((self.now_s() - stamp) * 1e3)
+
+    def watchdog(self):
+        now = self.now_s()
+        no_image = self.last_image_rx is None or now - self.last_image_rx > self.image_timeout
+        stale = self.core.stale(now)
+        if stale and not no_image and self.crawl_m > 0.0 and self.crawl_speed > 0.0 and self.last_steer is not None:
+            if self.lost_since is None:
+                self.lost_since = now
+            if (now - self.lost_since) * self.crawl_speed < self.crawl_m:
+                self.publish(self.crawl_speed, self.last_steer)
+                if not self.crawling:
+                    self.crawling = True
+                    self.get_logger().warn(f'lane lost: crawl {self.crawl_speed:.2f} m/s, steer {self.last_steer:+.2f} for {self.crawl_m:.2f} m')
+                return
+        if no_image or stale:
+            self.publish(0.0, 0.0)
+            if not self.stopped:
+                self.stats['stops'] += 1; self.stopped = True
+                self.get_logger().warn('STOP: ' + ('no image' if no_image else 'no valid lane target'))
+
+    def report(self):
+        st = self.stats
+        if st['frames'] == 0:
+            self.get_logger().info('no images yet'); return
+        pr = np.array(st['proc']); e2e = np.array(st['e2e'])
+        self.get_logger().info(
+            f"frames {st['frames']} ok {st['ok']} | proc ms mean {pr.mean():.1f} p95 {np.percentile(pr, 95):.1f} max {pr.max():.1f}"
+            + (f" | stamp->decision ms mean {e2e.mean():.1f} p95 {np.percentile(e2e, 95):.1f}" if len(e2e) else '')
+            + f" | radius {st['radii']} | rejected {st['reasons']} | stops {st['stops']}")
+        self.stats = dict(frames=0, ok=0, proc=[], e2e=[], radii={}, reasons={}, stops=st['stops'])
+
+def main():
+    rclpy.init(); node = CameraLaneFollower()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        try:
+            for _ in range(3): node.publish(0.0, 0.0); time.sleep(0.02)
+        except Exception:
+            pass
+        node.destroy_node(); rclpy.try_shutdown()
+
+if __name__ == '__main__':
+    main()

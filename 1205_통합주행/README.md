@@ -1,0 +1,57 @@
+# 1205 통합주행 — 카메라 주행기 + 라이다 주행기 + 구간 전환
+
+카메라 차선 주행으로 출발해서, 덕트에서 라이다 Gap Follow 로 넘어가는 실행 세트입니다.
+라이다 쪽은 `1205_1710_카메라통합용_original` (12/5 실차 검증본) 을 **고치지 않고** 그대로 가져다 씁니다.
+
+## 무엇을 고치려면 어디를 보나
+
+| 바꾸고 싶은 것 | 파일 |
+| :--- | :--- |
+| 카메라 주행 속도·조향 | `camera/camera_drive.yaml` |
+| 카메라 차선 검출·주행 코드 | `camera/lane_auto.py` (검출), `camera/lane_follower_core.py` (조향·속도), `camera/camera_lane_follower.py` (ROS 노드) |
+| 라이다 주행 파라미터 | `lidar/lidar_drive.yaml` (원본 `corner_drive.yaml` 사본, 출력 토픽만 다름) |
+| 라이다 주행 코드 | `../1205_1710_카메라통합용_original/src/gap_follow` → 고친 뒤 `build_trial.sh` |
+| 카메라 ↔ 라이다 전환 조건 | `switch/mode_switch.yaml` (코드 `switch/mode_manager_node.py`, `switch_logic.py`) |
+| 자율주행 최종 속도 상한 (RB 데드맨) | `common/deadman.yaml` |
+| 조이스틱·VESC·mux·라이다 드라이버 | 원본 폴더 `team1_bringup/config/` (여기서는 안 건드림) |
+
+카메라 쪽과 라이다 쪽은 서로의 파일을 읽지 않습니다. 한쪽 주행기를 고쳐도 다른 쪽에는 영향이 없습니다.
+둘이 만나는 곳은 토픽 두 개뿐입니다: 카메라 → `/drive_vision`, 라이다 → `/drive_lidar`.
+
+## 구조
+
+```
+/flir_camera/image_raw → camera_lane_follower ── /drive_vision ─┐
+/scan → gap_follow (원본 코드) ─────────────────── /drive_lidar ─┼→ mode_manager → /drive_auto → deadman_gate(RB) → /drive → ackermann_mux(LB 우선) → VESC
+/scan ───────────────────────────────────────────────────────────┘        └→ /mode (VISION | LIDAR)
+```
+
+- 전환: 라이다 ±90° 방향에 양쪽 벽이 0.8 m 안으로 5스캔 연속 → LIDAR, 벽 없음 10스캔 연속 → VISION
+- 정지: RB 를 떼거나, 고른 쪽 명령이 0.3 초 끊기면 정지. 카메라는 사진·목표점이 0.3 초 없으면 스스로 정지 명령
+- 환경: 원본과 같이 `ROS_DOMAIN_ID=93`, `ROS_LOCALHOST_ONLY=1` (카메라 드라이버도 이 launch 안에서 같이 뜸)
+
+## 실행 (Jetson)
+
+```bash
+# 처음 한 번 (라이다 gap_follow 빌드, 원본 폴더 install/ 에 생김)
+bash ../1205_1710_카메라통합용_original/build_trial.sh
+
+bash run_integrated.sh                 # 카메라로 출발 → 덕트에서 라이다 (기본 mode:=auto)
+bash run_integrated.sh mode:=vision    # 카메라 주행기만 (전환 안 함)
+bash run_integrated.sh mode:=lidar     # 라이다 주행기만 (전환 안 함)
+
+bash stop_integrated.sh                # 모터 0 확인 → 그다음 launch 터미널 Ctrl+C
+```
+
+- RB 를 누르고 있는 동안만 자율주행, LB 는 사람 조종 우선 (원본과 같음)
+- 현재 구간: `ros2 topic echo /mode` (같은 터미널 환경: `export ROS_DOMAIN_ID=93 ROS_LOCALHOST_ONLY=1`)
+- 수동 전환: `ros2 topic pub --once /mode_override std_msgs/String "data: LIDAR"`
+- 기록: `bags/` (카메라·전환 토픽 포함)
+
+## 처음 맞춰 볼 것
+
+1. `camera/camera_driver.yaml`: Jetson `~/camera_lane` 에서 쓰던 카메라 드라이버 설정을 복사해 둠
+2. 카메라 속도는 1.0 / 0.7 로 시작 (12/3 검증값 1.8 / 0.9). VESC 조향 중립이 그때와 다를 수 있어서
+3. 덕트 입구: 카메라가 테이프를 놓치는 곳에서 라이다가 양쪽 벽을 0.8 m 안에 잡는지 세워 놓고 확인.
+   못 잡으면 `camera_drive.yaml` 의 `lost_crawl_m` 을 0.5 정도로 (테이프를 놓친 뒤 직전 조향으로 0.3 m/s 로 그만큼 더 감)
+4. 라이다 쪽 속도는 원본 그대로 (최소 1.0, 최대 4.0 m/s, 데드맨 상한 4.0)

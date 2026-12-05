@@ -1,0 +1,14 @@
+# 카메라 ↔ 라이다 전환 (mode_manager). 값은 팀 레포 params.yaml 의 mode_manager 와 같음.
+# 양쪽 벽이 wall_dist_thresh 안에 enter_count 스캔 연속 → LIDAR, 벽 없음 exit_count 스캔 연속 → VISION
+mode_manager:
+  ros__parameters:
+    initial_mode: "VISION"
+    wall_dist_thresh: 0.8          # [m] 덕트 입구 폭 1.3~1.5 m 면 가운데에서 벽까지 0.65~0.75 (여유 작음)
+    enter_count: 5
+    exit_count: 10
+    allow_return: true
+    left_angle_deg: 90.0
+    right_angle_deg: -90.0
+    sector_half_width_deg: 10.0
+    cmd_timeout: 0.3
+    scan_half_fov_deg: 135.0
