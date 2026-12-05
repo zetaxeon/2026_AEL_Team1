@@ -11,5 +11,9 @@ source "$orig/install/local_setup.bash"
 export ROS_DOMAIN_ID=93 ROS_LOCALHOST_ONLY=1 AEL_DRIVE_MODE=lidar_auto
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 [ -f "$here/camera/camera_driver.yaml" ] || { echo "camera/camera_driver.yaml 없음 (카메라 드라이버 설정)"; exit 1; }
+# 한 번에 하나만: 이미 떠 있으면 거부 (12/5 브리지 중복으로 3개가 동시에 뜬 일 있음)
+exec 9>/tmp/team1_integrated.lock
+flock -n 9 || { echo "통합주행이 이미 실행 중 (/tmp/team1_integrated.lock) → 그대로 두고 종료"; exit 1; }
+if pgrep -f 'integrated_launch.py|lidar_auto_launch.py' >/dev/null; then echo "다른 주행 launch 가 이미 실행 중 → 종료"; exit 1; fi
 python3 "$orig/check_hardware_idle.py"
 exec ros2 launch "$here/integrated_launch.py" "$@"
