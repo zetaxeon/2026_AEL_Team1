@@ -15,5 +15,7 @@ export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 exec 9>/tmp/team1_integrated.lock
 flock -n 9 || { echo "통합주행이 이미 실행 중 (/tmp/team1_integrated.lock) → 그대로 두고 종료"; exit 1; }
 if pgrep -f 'integrated_launch.py|lidar_auto_launch.py' >/dev/null; then echo "다른 주행 launch 가 이미 실행 중 → 종료"; exit 1; fi
+# 원본 manual_drive_guard.py(LB 수동)가 상태를 validation/ 에 씀. git 에는 빈 폴더가 없어서 없으면 가드가 죽음
+mkdir -p "$orig/validation" "$orig/bags"
 python3 "$orig/check_hardware_idle.py"
 exec ros2 launch "$here/integrated_launch.py" "$@"
