@@ -8,6 +8,7 @@ F1TENTH 1조. 구간1 카메라 차선(`lane_follow` → `/drive_vision`), 구�
   - `main` = 차에서 돌아가는 버전. **직접 작업(커밋·push) 금지**, 아래 브랜치에서 확인한 것만 합침
   - `camera/lane-follow` = 카메라 담당용 (`lane_follow`)
   - `lidar/integrate-launch` = LiDAR 담당용 (`gap_follow`, 통합 launch, 속도 상한, 문서)
+  - `lidar/Seongjae` = 사용자 지정 LiDAR 주행본 보관·정리 및 개인 개선 브랜치
   - 작업 전 `git branch --show-current` 로 확인. 상대 브랜치에 커밋·push 하지 않음. 커밋은 작업 단위로 나눠서
 - 시스템 패키지(apt, pip, 특히 numpy) 설치·변경 전 반드시 사람에게 확인
 - 파라미터는 전부 `team1_bringup/config/*.yaml`. 실수는 소수점 표기(1.0). 바꾸면 `docs/session_log.md` 에 기록
@@ -44,4 +45,7 @@ F1TENTH 1조. 구간1 카메라 차선(`lane_follow` → `/drive_vision`), 구�
 - 맵 `sim_tools/make_track_maps.py`(공지 261119 트랙 그림 기준, 치수는 가정), 평가 `sim_tools/eval_gap_follow.py`
   (mode_manager 전환 재현, 카메라 구간은 중심선 추종), 그림 `sim_tools/plot_traces.py`
 - 기본 시험 맵 `track_w1.0_b0.4`, 한계 `b0.5`. 평가 결과 요약 csv 만 커밋(`*_trace.csv` 는 gitignore)
+- 실측 통로 맵 `track_c1203` (12/3 bag 코너, `bag_track_profile.py` → `make_track_maps.py --measured`, track.py PolyTrack).
+  12/3 bag 실차 모델: `--steer-gain 1.23 1.23 --steer-bias -5.2 --plant-steer 17.1 24 --delay 0.1 --speed-gain 1.30` (이걸 넣어야 코너 충돌 재현)
+- 12/3 bag 의 /odom 은 속도 부호·yaw 반대 → 위치는 /scan ICP (`bag_track_profile.py`)
 - `~/f1tenth_gym` 은 하드웨어 팀 모터 모델(질량 5 kg, I 그대로)로 수정돼 있음 → 물리 step 0.01 이면 0.5 m/s 근처 발산. `--dt` 기본 0.005 유지 (11/27)

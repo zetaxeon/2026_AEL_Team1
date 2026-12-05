@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gap follow 자동 평가 — ROS 없이 f1tenth_gym 을 직접 step 하며 gap_follow.core.compute_drive 호출.
+"""Gap follow 자동 평가 — ROS 없이 f1tenth_gym 을 직접 step 하며 DriveController 호출.
 
   python3 sim_tools/eval_gap_follow.py -n 10 --tag baseline --overrides team1_bringup/config/sim_baseline.yaml
   python3 sim_tools/eval_gap_follow.py -n 5 --laps 1 --tag safe --overrides team1_bringup/config/gap_safe.yaml \
@@ -22,11 +22,14 @@
     --bg-dropout 비율 / --bg-burst 평균 길이: 벽면 짧은 구멍을 추가로 겹침. 실측 덕트 값 (sim_tools/corner_holes.py, 11/25 bag):
       모서리 구멍 확률 1.0, 길이 평균 13·90 % 22·최대 26 (시뮬 점) → --dropout 1.0 --dropout-mode edge --dropout-burst 13|16
       벽면 구멍 점 비율 0.15·평균 1.6 점 → --bg-dropout 0.15 --bg-burst 1.6
-  - 상자별 최소 벽 거리 box1~3_clear: 상자 중심 ±0.6 m 진행 구간
+  - 상자별 최소 벽 거리 box1~3_clear: 상자 중심 ±0.6 m 진행 구간 (실측 맵 kind: poly 는 meta marks 순서: box, corner)
   - 지표: 전체 최소 벽 거리(min_clearance) + 전환 구간(전환 후 --transition-len m) 최소 벽 거리(trans_min_clearance).
     벽 거리는 맵 해상도(0.02 m) 단위로 계산됨
   - 종료: --laps 바퀴 / 충돌 / 트랙 이탈(통로 가장자리 + 0.25 m, 카메라 구간) / 역주행 / 3초 정지 / --timeout.
   - 모드 전환 좌우 거리는 0.15 m(TEA range_min) 미만을 버림 = 누락 점(0)을 벽으로 안 봄 (실차 노드와 같게). --section-only 면 첫 LiDAR 구간만
+실차 차 모델 (12/3 bag 5개 /scan ICP 로 맞춤, docs/session_log.md 12/3):
+  --steer-gain 1.23 1.23 --steer-bias -5.2 --plant-steer 17.1 24 --delay 0.1 --speed-gain 1.30
+실측 통로 맵(make_track_maps.py --measured, meta kind: poly): box1/box2_clear = meta marks (track_c1203: 상자, 코너).
 충돌 판정: 차 외곽(params.yaml vehicle: 뒷축→앞 car_front, 뒷축→뒤 car_rear, 폭 car_width) 샘플점이
 맵 벽 픽셀에 닿으면 충돌 (gym 내장 TTC 판정은 끔). --car-front/--car-rear 로 덮어쓰기 가능.
 """
@@ -48,8 +51,9 @@ REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(REPO, 'gap_follow'))
 
-from gap_follow.core import GapFollowConfig, compute_drive, limit_steer_rate  # noqa: E402
-from track import Box, Track  # noqa: E402
+from gap_follow.core import GapFollowConfig  # noqa: E402
+from gap_follow.corner_entry import DriveController  # noqa: E402
+from track import Box, PolyTrack, Track  # noqa: E402
 
 sys.path.insert(0, os.path.join(REPO, 'mode_manager'))
 from mode_manager.switch_logic import LIDAR, VISION, SectionSwitcher, sector_min  # noqa: E402
@@ -108,9 +112,15 @@ def load_map(name):
     if os.path.exists(base + '_meta.yaml'):
         with open(base + '_meta.yaml') as f:
             m = yaml.safe_load(f)
-        track = Track(width=m['width'], L=m['L'], R=m['R'], wall_t=m['wall_t'],
-                      break_frac=m['break_frac'], room_margin=m['room_margin'],
-                      boxes=[Box(**b) for b in m['boxes']])
+        if m.get('kind') == 'poly':      # 실측 통로 맵 (make_track_maps.py --measured)
+            track = PolyTrack.load_geometry(os.path.join(os.path.dirname(base), m['geometry']),
+                                            wall_t=m['wall_t'], room_margin=m['room_margin'],
+                                            width=m['width'],
+                                            marks=[(k['name'], k['s']) for k in m.get('marks') or []])
+        else:
+            track = Track(width=m['width'], L=m['L'], R=m['R'], wall_t=m['wall_t'],
+                          break_frac=m['break_frac'], room_margin=m['room_margin'],
+                          boxes=[Box(**b) for b in m['boxes']])
         track.start = m['start']
         track.break_s = m.get('break_s')
         track.lidar_start = m.get('lidar_start')
@@ -287,6 +297,7 @@ def run_once(env, m, cfg, run, a, record=None):
     cmd_queue = deque()                 # (적용 시각 step, steer, speed)
     steer_cmd, speed_cmd = 0.0, 0.0
     prev_steer = 0.0
+    controller = DriveController()
     steers, cb_ms = [], []
     trace = []
     min_clear = np.inf
@@ -301,7 +312,7 @@ def run_once(env, m, cfg, run, a, record=None):
     trans_clear = np.inf
     n_drop, drop_s = 0, ''
     min_clear_s = np.nan
-    box_s = [b.s for b in tr.boxes]
+    box_s = [b.s for b in tr.boxes] or [ms for _, ms in getattr(tr, 'marks', [])]   # poly 맵: marks
     box_clear = [np.inf] * len(box_s)     # 상자별 (상자 중심 ±BOX_WINDOW 진행 구간) 최소 벽 거리
     use_gap = False
     lidar_time = 0.0
@@ -347,13 +358,12 @@ def run_once(env, m, cfg, run, a, record=None):
             dbg = None
             if use_gap:
                 t0 = time.perf_counter()
-                st, sp, dbg = compute_drive(scan, ang_min, ang_inc, cfg, range_min=0.0, range_max=30.0)
-                if cfg.steer_rate_limit_active:     # baseline 은 항상 끔
-                    st = limit_steer_rate(prev_steer, st, np.deg2rad(cfg.max_steer_rate_deg),
-                                          ctrl_every * dt)
+                st, sp, dbg = controller.compute(scan, ang_min, ang_inc, cfg,
+                                                  dt=ctrl_every * dt, range_min=0.0, range_max=30.0)
                 cb_ms.append((time.perf_counter() - t0) * 1e3)
                 steers.append(st)
             else:
+                controller.reset()
                 st = centerline_follow(tr, x, y, yaw, a.follow_lookahead, a.wheelbase, max_steer)
                 sp = a.follow_speed
             prev_steer = st
@@ -368,7 +378,15 @@ def run_once(env, m, cfg, run, a, record=None):
         while cmd_queue and cmd_queue[0][0] <= k:
             _, steer_cmd, speed_cmd = cmd_queue.popleft()
 
-        obs, _, done, _ = env.step(np.array([[steer_cmd, speed_cmd]]))
+        # 실제 바퀴 각 (steer_cmd 는 다음 step 에도 쓰이므로 덮어쓰지 않음)
+        wheel = steer_cmd
+        if a.steer_gain:                    # 명령 → 실제 바퀴 각 비율 (+ = 왼쪽). 1 보다 크면 과조향
+            wheel = wheel * (a.steer_gain[0] if wheel > 0 else a.steer_gain[1])
+        if a.steer_bias:                    # 바퀴 중립 오프셋 (+ = 왼쪽). 12/3 bag: 약 -4.8° (오른쪽)
+            wheel = wheel + np.deg2rad(a.steer_bias)
+        if a.plant_steer:                   # 실제 바퀴 한계 (명령과 별개, + = 왼쪽)
+            wheel = float(np.clip(wheel, -np.deg2rad(a.plant_steer[1]), np.deg2rad(a.plant_steer[0])))
+        obs, _, done, _ = env.step(np.array([[wheel, speed_cmd * a.speed_gain]]))   # --speed-gain: 실제/명령 속도
         x, y, yaw = obs['poses_x'][0], obs['poses_y'][0], obs['poses_theta'][0]
         t = (k + 1) * dt
         if use_gap:
@@ -382,7 +400,10 @@ def run_once(env, m, cfg, run, a, record=None):
         if progress <= trans_until:
             trans_clear = min(trans_clear, clr)
         if a.trace and k % 5 == 0:
-            trace.append((t, x, y, yaw, obs['linear_vels_x'][0], steer_cmd, speed_cmd, int(use_gap)))
+            trace.append((t, x, y, yaw, obs['linear_vels_x'][0], steer_cmd, speed_cmd, int(use_gap),
+                          controller.phase, controller.direction,
+                          dbg.get('front', np.nan) if dbg else np.nan,
+                          dbg.get('alpha', np.nan) if dbg else np.nan))
 
         if footprint_hit(m, x, y, yaw):
             result = 'collision'
@@ -391,7 +412,7 @@ def run_once(env, m, cfg, run, a, record=None):
             break
 
         s_now, off_now = (float(v) for v in tr.to_track(x, y))
-        if abs(off_now) > tr.width / 2 + OFF_TRACK_MARGIN:
+        if in_camera(s_now) and abs(off_now) > tr.width / 2 + OFF_TRACK_MARGIN:
             # 카메라 구간(벽 없음)으로 트랙을 벗어남. 진행 거리만 보면 바깥을 돌아도 바퀴가 세어지므로 실패 처리
             result = 'off_track'
             col_xy = (x, y)
@@ -417,10 +438,15 @@ def run_once(env, m, cfg, run, a, record=None):
             break
 
     if a.trace:
-        trace.append((t, x, y, yaw, obs['linear_vels_x'][0], steer_cmd, speed_cmd, int(use_gap)))
-        np.savetxt(os.path.join(a.out, f'{a.tag}_{a._map}_{run}_trace.csv'), np.array(trace),
-                   delimiter=',', header='t,x,y,yaw,v,steer_cmd,speed_cmd,lidar',
-                   comments='', fmt='%.4f')
+        trace.append((t, x, y, yaw, obs['linear_vels_x'][0], steer_cmd, speed_cmd, int(use_gap),
+                      controller.phase, controller.direction,
+                      dbg.get('front', np.nan) if dbg else np.nan,
+                      dbg.get('alpha', np.nan) if dbg else np.nan))
+        with open(os.path.join(a.out, f'{a.tag}_{a._map}_{run}_trace.csv'), 'w', newline='') as f:
+            writer = csv.writer(f)
+            writer.writerow(('t', 'x', 'y', 'yaw', 'v', 'steer_cmd', 'speed_cmd', 'lidar',
+                             'corner_phase', 'corner_direction', 'front', 'target_alpha'))
+            writer.writerows(trace)
     laps = len(lap_marks)
     lap_times = np.diff([0.0] + lap_marks).tolist()
     st = np.asarray(steers)
@@ -491,6 +517,18 @@ def main():
                     help='[m] 뒷축→뒤 범퍼 (기본 params.yaml vehicle.car_rear)')
     ap.add_argument('--start-s', type=float, default=None,
                     help='[m] 출발 진행 위치 s (기본 = 맵 meta start, 카메라 구간 안). 예: 12.5 = 상자 구간 직전 LiDAR 통로')
+    ap.add_argument('--plant-steer', type=float, nargs=2, default=None, metavar=('LEFT', 'RIGHT'),
+                    help='[deg] 차가 실제로 꺾을 수 있는 바퀴 각 왼쪽·오른쪽 (명령은 그대로, 시뮬 차에서만 자름). '
+                         '예: 13.2 19.8. 기본 = 제한 없음(gym s_max 24°)')
+    ap.add_argument('--speed-gain', type=float, default=1.0,
+                    help='실제 속도 / 명령 속도 (시뮬 차에서만 곱함). 12/3 bag ICP: 1.30 (명령 0.6 → 실제 0.78 m/s)')
+    ap.add_argument('--steer-bias', type=float, default=0.0, metavar='DEG',
+                    help='[deg] 실제 바퀴 = 명령 × --steer-gain + 이 값 (+ = 왼쪽), 그다음 --plant-steer 로 자름. '
+                         '12/3 bag(notch_v05·v06) /scan ICP 로 맞춘 값: --steer-gain 1.23 1.23 --steer-bias -5.2 '
+                         '--plant-steer 17.1 24 --delay 0.1 --speed-gain 1.30')
+    ap.add_argument('--steer-gain', type=float, nargs=2, default=None, metavar=('LEFT', 'RIGHT'),
+                    help='실제 바퀴 각 / 명령 각 (왼쪽·오른쪽). --plant-steer 보다 먼저 적용. '
+                         '예: 1.45 1.14 (조원 11/25 영상: 서보 끝 명령 13.8°/19.3° 에 바퀴 20°/22°)')
     ap.add_argument('--follow-speed', type=float, default=1.0, help='[m/s] 중심선 추종 속도')
     ap.add_argument('--tag', default='run')
     ap.add_argument('--trace', action='store_true', help='주행마다 궤적 csv 저장 (그림용)')
@@ -514,6 +552,12 @@ def main():
         a._map = name
         env = gym.make('f110_gym:f110-v0', map=m['base'], map_ext='.png', num_agents=1,
                        timestep=a.dt, lidar_dist=LIDAR_DIST)
+        env = env.unwrapped  # gym OrderEnforcing.reset does not accept positional poses
+        if a.plant_steer:
+            plant_params = dict(env.params)
+            plant_params.update(s_min=-np.deg2rad(a.plant_steer[1]),
+                                s_max=np.deg2rad(a.plant_steer[0]))
+            env.update_params(plant_params)
         # gym 내장 TTC 충돌(속도 0으로 멈춤)은 끄고 차 외곽-맵 충돌로만 판정.
         # (TTC 판정은 벽에서 0.18m 떨어져 있어도 충돌로 잡는 경우가 있었음)
         for ag in env.sim.agents:
@@ -527,14 +571,18 @@ def main():
                      car_front=CAR_FRONT, car_rear=CAR_REAR,
                      dropout=a.dropout, dropout_mode=a.dropout_mode if a.dropout else '',
                      dropout_burst=a.dropout_burst if a.dropout else '', bg_dropout=a.bg_dropout,
-                     dt=a.dt, delay=a.delay, **r)
+                     dt=a.dt, delay=a.delay,
+                     plant_steer='/'.join(f'{v:g}' for v in a.plant_steer) if a.plant_steer else '',
+                     steer_gain='/'.join(f'{v:g}' for v in a.steer_gain) if a.steer_gain else '',
+                     steer_bias=a.steer_bias, speed_gain=a.speed_gain, **r)
             rows.append(r)
             print(f"{name} #{run}: {r['result']:9s} lap={r['lap1_time']!s:>7} "
                   f"clear={r['min_clearance']:.3f} steer_rate={r['steer_rate_mean']:.1f}deg/s "
                   f"{'col_s=' + str(r['col_s']) if r['col_s'] != '' else ''}", flush=True)
         env.close()
     with open(out_csv, 'w', newline='') as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+        keys = list(dict.fromkeys(k for r in rows for k in r))   # 맵마다 box 열 수가 다를 수 있음 (poly 맵 marks)
+        w = csv.DictWriter(f, fieldnames=keys, restval='')
         w.writeheader()
         w.writerows(rows)
 

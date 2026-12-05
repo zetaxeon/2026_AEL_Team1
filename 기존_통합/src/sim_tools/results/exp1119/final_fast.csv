@@ -1,0 +1,6 @@
+tag,map,run,gap_minus_car,overrides,set,range_noise,dropout,delay,result,finished,laps_done,completion_pts,total_time,lap1_time,lap2_time,lap3_time,best_lap,sim_time,progress_m,lidar_time,handover_s,n_handover,lidar_progress_m,mode_drops,first_drop_s,col_x,col_y,col_s,col_in_lidar,min_clearance,trans_min_clearance,steer_rate_mean,steer_step_max,cb_ms_mean,start_x,start_y,start_yaw
+final_fast,track_w1.0_b0.4,0,0.29,gap_fast.yaml,,0.0,0.0,0.0,collision,0,0,5,,,,,,10.54,9.59,5.39,9.14,1,4.54,0,,1.6,2.013,13.68,1,0.0,0.253,3.56,1.52,0.954,1.082,-1.954,-0.08
+final_fast,track_w1.0_b0.4,1,0.29,gap_fast.yaml,,0.0,0.0,0.0,collision,0,0,5,,,,,,10.67,9.67,5.47,9.11,1,4.57,0,,1.596,2.018,13.69,1,0.0,0.26,4.08,1.5,0.954,1.007,-2.09,-0.062
+final_fast,track_w1.0_b0.4,2,0.29,gap_fast.yaml,,0.0,0.0,0.0,collision,0,0,5,,,,,,10.78,9.82,5.43,9.12,1,4.56,0,,1.596,2.018,13.69,1,0.0,0.253,3.85,1.35,0.956,0.857,-1.96,0.055
+final_fast,track_w1.0_b0.4,3,0.29,gap_fast.yaml,,0.0,0.0,0.0,collision,0,0,5,,,,,,10.92,9.93,5.47,9.11,1,4.56,0,,1.6,2.021,13.68,1,0.0,0.253,3.6,1.33,0.954,0.751,-1.947,0.053
+final_fast,track_w1.0_b0.4,4,0.29,gap_fast.yaml,,0.0,0.0,0.0,collision,0,0,5,,,,,,10.36,9.41,5.41,9.13,1,4.55,0,,1.6,2.018,13.68,1,0.0,0.253,4.07,1.63,1.033,1.266,-2.002,0.083

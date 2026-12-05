@@ -1,0 +1,159 @@
+# 팀1 파라미터 — 현장 튜닝은 여기만 고치고 launch 다시 실행 (빌드 불필요: symlink-install 사용 시)
+# 바꿀 때마다 docs/session_log.md 에 "무엇을, 왜, 결과" 기록!
+
+# 차량 치수 (노드가 아니라 시뮬 평가 sim_tools/eval_gap_follow.py 가 읽음. 뒷축 기준)
+# 현장 줄자 측정 (11/25). 앞 범퍼까지의 거리는 근삿값.
+vehicle:
+  ros__parameters:
+    car_front: 0.400             # [m] 뒷축→앞 범퍼, 약 40 cm
+    car_rear: 0.135              # [m] 뒷축→뒤 범퍼, 13.5 cm
+    car_width: 0.31              # [m] 실측 (11/19). gap_follow.car_width 와 같게 유지
+    wheelbase: 0.33              # [m] 실측 (11/19)
+
+# 데드맨 (car_bringup_launch.py 가 기본으로 띄움). 버튼 누르는 동안만 /drive_auto → /drive
+deadman_gate:
+  ros__parameters:
+    button: 5                    # RB. TODO 현장: ros2 topic echo /joy --field buttons
+    in_topic: "/drive_auto"      # gap_follow(car_first_run.yaml) / mode_manager(team1_launch.py) 출력
+    out_topic: "/drive"          # f1tenth ackermann_mux navigation 입력
+    joy_timeout: 0.3             # [s] /joy 가 이만큼 안 오면 정지 (joy autorepeat 20 Hz = 6개분). 11/24 0.5 → 0.3
+    cmd_timeout: 0.3
+    rate: 50.0
+    max_speed: 0.8               # [m/s] 자율주행 최종 상한 (카메라·LiDAR 공통). 12/4 0.5 → 0.6 → 0.8 (12/4 오후 실차 0.8 통과). 1.0 까지만 올릴 수 있음(코드 HARD_MAX_SPEED)
+                                 #   실행 중: ros2 param set /deadman_gate max_speed 0.6. LB 사람 조종에는 적용 안 됨
+
+mode_manager:
+  ros__parameters:
+    initial_mode: "VISION"
+    wall_dist_thresh: 0.8        # [m] 파이프 통로 폭 보고 조정
+    enter_count: 5
+    exit_count: 10
+    allow_return: true
+    left_angle_deg: 90.0         # YD-LiDAR TEA 장착 방향에 따라 부호/오프셋 확인
+    right_angle_deg: -90.0
+    sector_half_width_deg: 10.0
+    cmd_timeout: 0.3
+    scan_half_fov_deg: 135.0     # ±[deg] 밖은 안 봄 (TEA ±180° 의 차 뒤 부품 차단, 시뮬 ±135° 와 같게)
+
+lane_follow:
+  ros__parameters:
+    image_topic: "/flir_camera/image_raw"
+    resize_scale: 0.5
+    hsv_low: [18, 50, 120]       # IRCV 3주차 기본값 → 트랙 조명에서 재확인
+    hsv_high: [36, 255, 255]
+    horizon_row_ratio: 0.45
+    lookahead: 1.0
+    wheelbase: 0.33              # [m] 실측 (11/19)
+    max_steer: 0.36
+    v_max: 1.5
+    v_min: 0.8
+    debug_image: true
+
+# 구간2 LiDAR Follow the Gap (gap_follow/gap_follow/core.py) — gap_safe 기준 (대회 1차 시도)
+#   algorithm: baseline = 수업 흐름 재구현 기준선(학생용 템플릿 기반, 토글 무시), improved = 1~7단계
+#   프리셋: gap_safe.yaml(완주용) / gap_fast.yaml(랩타임용), 시뮬 기준선 sim_baseline.yaml
+# 실수 파라미터는 반드시 소수점 표기 (1 이 아니라 1.0) — ROS 파라미터 타입 검사.
+# 실행 중 변경: ros2 param set /gap_follow target_mode balanced  (또는 rqt_reconfigure)
+gap_follow:
+  ros__parameters:
+    scan_topic: "/scan"
+    drive_topic: "/drive"          # team1_launch.py 가 /drive_lidar 로 리매핑
+    timing_log_period: 2.0         # [s] 콜백 처리시간 로그 주기
+    debug: false                   # /gap/scan_pre, scan_ext, breakpoints, target 발행
+
+    algorithm: "improved"          # baseline | improved
+
+    # ── 토글 (improved 전용) ──
+    use_preprocess: true           # 1~4: 0·15cm 미만→NaN, inf→max_range, 짧은 구멍 보간, NaN 무시 중간값, ROI 2개
+    use_disparity: true            # 5: 끊김점 + disparity extender
+    use_pp_steer: true             # 6: 목표점 → pure pursuit 조향. false = 조향 = 목표 각도
+    use_steer_rate_limit: true     # 7: 조향 변화량 제한
+    use_speed_control: true        # 7: 조향·정면·측면 거리 연속 감속. false = 수업 계단식
+
+    # ── baseline (수업 흐름 재구현 기준선, 학생용 템플릿 기반) ──
+    baseline_fov_deg: 180.0
+    baseline_max_range: 10.0
+    smoothing_window: 5
+    bubble_radius: 0.45
+    gap_min_range: 0.0
+
+    # ── 1~4 전처리 ──
+    min_valid_range: 0.15          # YDLiDAR TEA range_min. 이보다 가까우면 NaN
+    max_range: 5.0                 # 이 이상·inf → max_range (빈 공간)
+    max_fill_gap: 5                # 연속 NaN 이 이 개수 이하만 선형 보간
+    median_window: 5
+    select_fov_deg: 90.0           # 6단계 틈 선택 ±
+    safety_fov_deg: 120.0          # 5단계 확장·7단계 측면 거리 ± (센서 시야로 잘림)
+    scan_half_fov_deg: 135.0       # ±[deg] 이 밖의 점은 어떤 단계에서도 안 씀 (TEA 차 뒤 부품 차단, 시뮬과 같게)
+
+    # ── 5 끊김점 + disparity extender ──
+    disparity_mode: "adaptive"     # fixed | adaptive
+    disparity_threshold: 0.30      # fixed 기준 [m]
+    lambda_deg: 10.0               # adaptive (ForzaETH·UNICORN 값)
+    sigma: 0.03
+    bp_ref: "near"                 # near = min(r_i, r_i+1) | current = r_i+1 (ForzaETH·UNICORN)
+    half_width: 0.20               # [m] 모서리 확장 0.20m (차 반폭 0.155m + 여유 약 4.5cm). 실험 4: 0.15/0.20/0.25 중 최소 여유 최대
+    car_width: 0.31                # [m] 실측 (11/19)
+    hole_mode: "bridge"            # none | bridge (NaN 구멍 양끝 비교로 모서리 검출) | bridge_fill (+ 구멍을 먼 쪽 값으로). 11/27 시뮬 모서리 누락 none 0/5 → bridge 5/5
+    max_bridge: 30                 # [점] 이 길이 이하 구멍만 건너 비교. 11/27: 20 → 30 (실측 모서리 구멍 90 % 23·최대 27점, d080 틈 101 → 147/147)
+
+    # ── 6 틈 선택 ──
+    gap_threshold_mode: "fixed"    # fixed: gap_threshold | relative: select 범위 최대 거리(확장 전) × ratio, 하한 min
+    gap_threshold: 1.3             # [m] fixed 기준. 이 이상인 점이 이어진 구간 = 틈. 12/4 1.0 → 1.3 (실차 0.8 늦은 인지)
+    gap_threshold_ratio: 0.5       # relative: 직선(5 m 보임) → 2.5 m, 1 m 너머 상자도 틈에서 빠짐
+    gap_threshold_min: 1.0         # [m] relative 하한 (커브에서 보이는 거리 ~2 m)
+    min_gap_width: 0.31            # [m] 실제 폭(각도 폭 × 최소 거리) 미만이면 제외
+    target_mode: "center"          # furthest | center | balanced (balanced·relative 는 시뮬 0/5, docs 7장)
+    balance_lookahead: 1.5         # [m] balanced 좌우 여유 비교 거리
+    use_front_block: true          # 12/4 false → true (12/3 실차 박스+코너 0.6·0.7 통과). 12/3: 정면 거리 < front_block_dist 일 때만 정면 ±half_deg 안 거리 < 정면+margin 점을 틈에서 뺌
+    front_block_dist: 1.5          # [m] (실차 코너: 1 m 너머 정면 벽이 틈에 들어가 늦게 꺾음, docs/session_log.md 12/3)
+    front_block_half_deg: 30.0     # ±[deg]
+    front_block_margin: 0.5        # [m]
+    front_block_fit_deg: 15.0      # ±[deg] 정면 벽 기울기 직선 맞춤 범위
+    front_block_max_incidence_deg: 25.0   # 정면 벽 기울기 ≤ 이 값일 때만 (실차 코너 −3~7°, 시뮬 반원 커브 48~75°)
+
+    # ── 코너 바깥쪽 준비 → 조기 진입 (scan-only 상태 제어) ──
+    use_corner_entry: true
+    corner_detect_distance: 2.8
+    corner_turn_distance: 1.5
+    corner_open_difference: 0.5
+    corner_open_quantile: 0.90
+    corner_confirm_scans: 3
+    corner_outside_offset: 0.20
+    corner_wall_margin: 0.16
+    corner_path_margin: 0.04
+    corner_lookahead: 0.85
+    corner_entry_speed: 0.35
+    corner_check_distance: 0.65
+    corner_turn_delay_min: 0.10   # 통신·서보 응답 동안 진행한 뒤의 회전 경로를 검사
+    corner_turn_delay_max: 0.23
+    corner_speed_uncertainty: 1.30
+    corner_exit_scans: 4
+    corner_cooldown: 2.0
+    corner_max_time: 14.0
+    car_front: 0.400
+    car_rear: 0.135
+
+    # ── 조향 ──
+    max_steering_angle_deg: 18.0   # 사용자 지정 보수적 명령 한계
+    wheelbase: 0.33                # [m] use_pp_steer. 실측 (11/19)
+    lidar_offset_x: 0.29           # [m] LiDAR: 뒷축에서 앞으로 0.29, 바닥에서 0.13 (실측 11/19). pp_steer 를 뒷축 기준으로 계산
+    pp_lookahead_min: 0.5          # [m] 목표점 거리 제한
+    pp_lookahead_max: 1.5          # 11/22: 1.75 → 1.5. b0.4 3바퀴 5/5, 상자 여유 2.0/6.0/4.0 → 4.0/6.0/7.2 cm (docs 7-5)
+    max_steer_rate_deg: 180.0      # [deg/s] 12/4 360 → 180 (실차 직선 흔들림 감소)
+
+    # ── 속도 ──
+    max_speed: 1.0                 # 최종 상한, 항상 적용. 실차 첫 주행 1.0 이하!
+    straight_speed: 1.5            # 수업 계단식 (max_speed 로 잘림)
+    corner_speed: 1.0
+    sharp_corner_speed: 0.5
+    sharp_steer_deg: 20.0          # 수업 계단식 기준각
+    corner_steer_deg: 10.0
+    front_half_angle_deg: 5.0
+    front_slowdown_distance: 2.5
+    front_stop_distance: 0.7       # 정면 이보다 가까우면 min_speed
+    stop_dist: 0.35                # 틈 후보 없을 때 정면 < 이 값이면 정지 (아니면 min_speed 로 가장 먼 방향)
+    min_speed: 0.3                 # 12/4 0.5 → 0.3 (0.5 면 0.5·0.6 박스 충돌, 0.3 이면 0.6·0.7 통과)
+    speed_steer_gain: 1.0
+    side_slow_dist: 0.25           # [m] 차 옆면 거리(LiDAR 거리 − 차폭/2) < 이 값이면 감속
+    side_min_angle_deg: 45.0       # 측면 거리 보는 각도 |θ| ≥

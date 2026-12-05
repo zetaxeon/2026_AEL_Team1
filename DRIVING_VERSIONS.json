@@ -1,0 +1,40 @@
+{
+  "branch": "lidar/Seongjae",
+  "entries": [
+    {
+      "name": "기존 통합",
+      "path": "기존_통합",
+      "source": "existing root integration",
+      "proven_car_version": false,
+      "corner_controller": "scan-only 18deg corner entry",
+      "launch": "team1_bringup/team1_all_launch.py"
+    },
+    {
+      "name": "1204_2305_개야무짐",
+      "path": "1204_2305_개야무짐",
+      "source": "original known-good backup",
+      "proven_car_version": true,
+      "corner_controller": "improved gap follow without gap stability",
+      "launch": "run_lidar_auto.sh"
+    },
+    {
+      "name": "최신 수정본",
+      "path": "최신_수정본",
+      "source": "AGY local improvements on proven baseline",
+      "proven_car_version": false,
+      "corner_controller": "gap stability V2 + neutral release + conservative reverse recovery (default off) + advanced UI",
+      "launch": "run_lidar_auto.sh",
+      "local_editor": "offline_console.py"
+    },
+    {
+      "name": "1205_1710_카메라통합용_original",
+      "path": "1205_1710_카메라통합용_original",
+      "source": "1204_2305_개야무짐 (original) + 1205_1710_속도빠름_가운데장애물통과 preset",
+      "proven_car_version": true,
+      "recommended_for_camera_integration": true,
+      "corner_controller": "improved gap follow (original, max_steer_rate=180, half_width=0.20, gap_threshold=1.7, gate_max_speed=4.0)",
+      "launch": "run_lidar_auto.sh"
+    }
+  ],
+  "root_packages_retained_for_existing_workspace": true
+}

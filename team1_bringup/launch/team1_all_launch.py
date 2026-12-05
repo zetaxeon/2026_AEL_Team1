@@ -5,7 +5,7 @@
                   → deadman_gate (RB 누르는 동안만, 속도 상한 max_speed) → /drive → ackermann_mux → VESC
 
   ros2 launch team1_bringup team1_all_launch.py vesc_config:=$T/vesc_team1.yaml
-  ros2 launch team1_bringup team1_all_launch.py max_speed:=0.8              # 기본 0.5 (params.yaml), 최대 1.0
+  ros2 launch team1_bringup team1_all_launch.py max_speed:=0.6              # 기본 0.8 (params.yaml), 최대 1.0
   ros2 launch team1_bringup team1_all_launch.py use_camera:=false           # 카메라 드라이버가 이미 떠 있을 때
   ros2 launch team1_bringup team1_all_launch.py use_base:=false use_lidar:=false use_camera:=false   # 팀 노드 + deadman_gate 만
   ros2 launch team1_bringup team1_all_launch.py vision_pkg:=<패키지> vision_exec:=<실행파일> vision_name:=<노드 이름> \\

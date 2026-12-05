@@ -1,0 +1,7 @@
+{
+  "path": "기존_통합",
+  "tests_passed": 141,
+  "config_yaml_tests_run": false,
+  "config_yaml_tests_note": "Mac test environment has no PyYAML. No system package was installed. Source/config hashes match original branch files.",
+  "ROS_build_run": false
+}
