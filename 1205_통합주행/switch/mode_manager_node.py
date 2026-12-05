@@ -39,7 +39,9 @@ class ModeManager(Node):
         # (1205 통합 추가) 카메라 테이프 놓침 → 라이다. 0.0 = 끔
         p('lane_lost_wall_dist', 0.0)   # [m] 한쪽 벽이라도 이 안이면
         p('lane_lost_s', 0.3)           # [s] 카메라 'lost' 가 이만큼 이어지면 놓친 것으로
-        p('camera_status_topic', '/camera_lane/status')   # ±[deg] 밖은 안 봄 (TEA 차 뒤 부품 차단, 시뮬과 같게)
+        p('camera_status_topic', '/camera_lane/status')
+        p('return_needs_lane', False)   # LIDAR → VISION 복귀는 카메라가 테이프를 다시 볼 때만
+        p('lane_ok_s', 0.5)             # [s] 카메라 'ok' 가 이만큼 이어져야 '다시 봄'   # ±[deg] 밖은 안 봄 (TEA 차 뒤 부품 차단, 시뮬과 같게)
 
         g = lambda n: self.get_parameter(n).value
         self.switcher = SectionSwitcher(
@@ -49,8 +51,9 @@ class ModeManager(Node):
             allow_return=g('allow_return'),
             initial=g('initial_mode'),
             lane_lost_wall_dist=g('lane_lost_wall_dist'),
+            return_needs_lane=g('return_needs_lane'),
         )
-        self.lane_lost_s = g('lane_lost_s')
+        self.lane_lost_s = g('lane_lost_s'); self.lane_ok_s = g('lane_ok_s'); self.cam_ok_since = None
         self.cam_status = None; self.cam_status_t = None; self.cam_lost_since = None; self.cam_was_ok = False
         self.left_deg = g('left_angle_deg')
         self.right_deg = g('right_angle_deg')
@@ -86,7 +89,7 @@ class ModeManager(Node):
         right = sector_min(*args, self.right_deg, self.half_w, **kw)
         prev = self.switcher.mode
         lost = self._lane_lost()
-        mode = self.switcher.update(left, right, lane_lost=lost)
+        mode = self.switcher.update(left, right, lane_lost=lost, lane_ok=self._lane_ok())
         if mode != prev:
             why = ' [카메라 테이프 놓침]' if (prev == VISION and mode == LIDAR and lost) else ''
             self.get_logger().info(
@@ -98,11 +101,20 @@ class ModeManager(Node):
         self.cam_status, self.cam_status_t = msg.data, now
         if msg.data == 'ok':
             self.cam_was_ok = True; self.cam_lost_since = None
+            if self.cam_ok_since is None:
+                self.cam_ok_since = now
         elif msg.data == 'lost':
+            self.cam_ok_since = None
             if self.cam_lost_since is None:
                 self.cam_lost_since = now
         else:                      # no_image 등: 놓침 아님 (카메라 고장은 그냥 정지)
-            self.cam_lost_since = None
+            self.cam_lost_since = None; self.cam_ok_since = None
+
+    def _lane_ok(self):
+        """카메라가 테이프를 lane_ok_s 이상 계속 보고 있음 (상태 토픽이 0.5 s 넘게 끊기면 아님)"""
+        now = self.get_clock().now().nanoseconds * 1e-9
+        fresh = self.cam_status_t is not None and now - self.cam_status_t < 0.5
+        return fresh and self.cam_ok_since is not None and now - self.cam_ok_since >= self.lane_ok_s
 
     def _lane_lost(self):
         """VISION 구간에서 테이프를 본 적이 있고, 그 뒤 'lost' 가 lane_lost_s 이상 이어짐 (상태 토픽이 0.5 s 넘게 끊기면 아님)"""
