@@ -76,3 +76,12 @@ def test_exit_reentry_when_camera_drops_tape():
     assert s.update(3.0, 9.0, lane_seen=True) == VISION
     assert s.update(3.0, 9.0, lane_ok=True, lane_seen=True) == VISION   # tracked 1 s: exit finished
     assert s.update(3.0, 9.0, lane_lost=True) == VISION        # later losses are normal VISION behaviour
+
+
+def test_exit_when_one_side_opens():
+    from switch_logic import EXIT
+    s = SectionSwitcher(exit_clear_dist=1.1, exit_clear_count=2, exit_open_dist=2.5, initial=LIDAR, return_needs_lane=True)
+    for _ in range(20): assert s.update(0.6, 0.8) == LIDAR
+    for _ in range(10): assert s.update(0.6, 1.3) == LIDAR       # duct corner bulge
+    s.update(0.6, 3.05)
+    assert s.update(0.6, 3.5) == EXIT

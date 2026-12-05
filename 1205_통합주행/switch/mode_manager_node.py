@@ -45,6 +45,7 @@ class ModeManager(Node):
         p('lane_lost_needs_both', False)
         p('exit_clear_dist', 0.0)       # [m] 덕트 출구 판정 (좌우 둘 다 이보다 멂). 0 = 끔
         p('exit_clear_count', 3)
+        p('exit_open_dist', 0.0)        # [m] 한쪽만 이보다 멀어도 출구. 0 = 끔
         p('exit_speed', 0.5)            # [m/s] EXIT 동안 직진 속도
         p('exit_max_m', 2.0)            # [m] 이만큼 가도 테이프를 못 잡으면 정지
         p('exit_lane_seen_s', 0.2)      # [s] EXIT 에서 카메라 'ok' 가 이만큼 이어지면 카메라로  # 놓침 전환에 양쪽 벽 모두 lane_lost_wall_dist 안             # [s] 카메라 'ok' 가 이만큼 이어져야 '다시 봄'   # ±[deg] 밖은 안 봄 (TEA 차 뒤 부품 차단, 시뮬과 같게)
@@ -59,7 +60,7 @@ class ModeManager(Node):
             lane_lost_wall_dist=g('lane_lost_wall_dist'),
             return_needs_lane=g('return_needs_lane'),
             lane_lost_needs_both=g('lane_lost_needs_both'),
-            exit_clear_dist=g('exit_clear_dist'), exit_clear_count=g('exit_clear_count'),
+            exit_clear_dist=g('exit_clear_dist'), exit_clear_count=g('exit_clear_count'), exit_open_dist=g('exit_open_dist'),
         )
         self.exit_speed = g('exit_speed'); self.exit_max_m = g('exit_max_m'); self.exit_lane_seen_s = g('exit_lane_seen_s'); self.exit_since = None
         self.lane_lost_s = g('lane_lost_s'); self.lane_ok_s = g('lane_ok_s'); self.cam_ok_since = None

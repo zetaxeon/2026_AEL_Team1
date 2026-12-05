@@ -37,7 +37,7 @@ class SectionSwitcher:
     def __init__(self, wall_dist_thresh=0.8, enter_count=5, exit_count=10,
                  allow_return=True, initial=VISION, lane_lost_wall_dist=0.0,
                  return_needs_lane=False, lane_lost_needs_both=False,
-                 exit_clear_dist=0.0, exit_clear_count=3):
+                 exit_clear_dist=0.0, exit_clear_count=3, exit_open_dist=0.0):
         self.wall_dist_thresh = wall_dist_thresh
         self.enter_count = enter_count
         self.exit_count = exit_count
@@ -53,6 +53,9 @@ class SectionSwitcher:
         # (1205 통합 추가) LIDAR 에서 좌우 벽이 둘 다 이 거리보다 멀게 exit_clear_count 스캔 → EXIT. 0 = 끔
         # 12/5: 덕트를 나오는 순간 gap_follow 가 트인 바깥으로 −17° 꺾어 테이프 밖으로 나감 → 출구에서는 직진으로 넘김
         self.exit_clear_dist = exit_clear_dist; self.exit_clear_count = exit_clear_count; self._clear = 0
+        # 한쪽만 이 거리보다 멀어도 출구 (12/5: 출구 깔때기는 오른쪽이 먼저 3 m+ 로 트이고 왼쪽 덕트는 0.6 m 로 남음,
+        #  그 0.4 s 동안 라이다가 오른쪽으로 꺾음. 덕트 안 3번 통과 기록에서 한쪽 > 2.0 m 는 출구에서만). 0 = 끔
+        self.exit_open_dist = exit_open_dist
         self._after_exit = False   # EXIT → VISION 직후: 카메라가 1 s 계속 볼 때까지 놓치면 다시 EXIT (출구에서 잠깐 잡았다 놓침)
         # (1205 통합 추가) True 면 LIDAR → VISION 복귀에 '카메라가 테이프를 다시 봄'이 꼭 필요
         # 12/5 실차: 덕트 폭 약 1.6 m 라 벽이 0.80~0.95 m 로 기준 0.8 근처 → 덕트 안에서 VISION 으로 돌아가 정지
@@ -72,7 +75,8 @@ class SectionSwitcher:
 
         if both_walls:
             self._hold_return = False
-        clear = self.exit_clear_dist > 0.0 and min(left_dist, right_dist) > self.exit_clear_dist
+        clear = ((self.exit_clear_dist > 0.0 and min(left_dist, right_dist) > self.exit_clear_dist)
+                 or (self.exit_open_dist > 0.0 and max(left_dist, right_dist) > self.exit_open_dist))
         self._clear = self._clear + 1 if clear else 0
         if self.mode == EXIT:
             if lane_seen:                                   # 카메라가 테이프를 잡음 → 카메라
