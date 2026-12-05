@@ -40,3 +40,27 @@ def test_needs_both_waits_for_duct():
     s = SectionSwitcher(lane_lost_wall_dist=1.0, lane_lost_needs_both=True, return_needs_lane=True)
     for _ in range(20): assert s.update(0.50, 4.5, lane_lost=True) == VISION   # funnel mouth: one wall only
     assert s.update(0.6, 0.7, lane_lost=True) == LIDAR                          # inside passage
+
+
+def test_exit_goes_straight_then_camera():
+    from switch_logic import EXIT
+    s = SectionSwitcher(exit_clear_dist=1.5, exit_clear_count=3, return_needs_lane=True, initial=LIDAR)
+    for _ in range(20): assert s.update(0.75, 0.8) == LIDAR          # inside duct
+    s.update(3.0, 13.0); s.update(3.5, 10.0)
+    assert s.update(3.4, 9.0) == EXIT                                 # 3 clear scans
+    assert s.update(3.4, 9.0) == EXIT                                 # waiting for tape
+    assert s.update(3.4, 9.0, lane_seen=True) == VISION
+
+
+def test_exit_back_to_lidar_if_walls_return():
+    from switch_logic import EXIT
+    s = SectionSwitcher(exit_clear_dist=1.5, exit_clear_count=3, enter_count=5, initial=LIDAR)
+    for _ in range(3): s.update(2.0, 2.0)
+    assert s.mode == EXIT
+    for _ in range(4): assert s.update(0.6, 0.6) == EXIT
+    assert s.update(0.6, 0.6) == LIDAR
+
+
+def test_corner_one_side_open_stays_lidar():
+    s = SectionSwitcher(exit_clear_dist=1.5, exit_clear_count=3, initial=LIDAR, return_needs_lane=True)
+    for _ in range(30): assert s.update(0.6, 2.5) == LIDAR

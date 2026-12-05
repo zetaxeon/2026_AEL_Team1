@@ -19,7 +19,7 @@ from std_msgs.msg import String
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from switch_logic import SectionSwitcher, sector_min, VISION, LIDAR  # noqa: E402
+from switch_logic import SectionSwitcher, sector_min, VISION, LIDAR, EXIT  # noqa: E402
 
 
 class ModeManager(Node):
@@ -42,7 +42,12 @@ class ModeManager(Node):
         p('camera_status_topic', '/camera_lane/status')
         p('return_needs_lane', False)   # LIDAR → VISION 복귀는 카메라가 테이프를 다시 볼 때만
         p('lane_ok_s', 0.5)
-        p('lane_lost_needs_both', False)  # 놓침 전환에 양쪽 벽 모두 lane_lost_wall_dist 안             # [s] 카메라 'ok' 가 이만큼 이어져야 '다시 봄'   # ±[deg] 밖은 안 봄 (TEA 차 뒤 부품 차단, 시뮬과 같게)
+        p('lane_lost_needs_both', False)
+        p('exit_clear_dist', 0.0)       # [m] 덕트 출구 판정 (좌우 둘 다 이보다 멂). 0 = 끔
+        p('exit_clear_count', 3)
+        p('exit_speed', 0.5)            # [m/s] EXIT 동안 직진 속도
+        p('exit_max_m', 2.0)            # [m] 이만큼 가도 테이프를 못 잡으면 정지
+        p('exit_lane_seen_s', 0.2)      # [s] EXIT 에서 카메라 'ok' 가 이만큼 이어지면 카메라로  # 놓침 전환에 양쪽 벽 모두 lane_lost_wall_dist 안             # [s] 카메라 'ok' 가 이만큼 이어져야 '다시 봄'   # ±[deg] 밖은 안 봄 (TEA 차 뒤 부품 차단, 시뮬과 같게)
 
         g = lambda n: self.get_parameter(n).value
         self.switcher = SectionSwitcher(
@@ -54,7 +59,9 @@ class ModeManager(Node):
             lane_lost_wall_dist=g('lane_lost_wall_dist'),
             return_needs_lane=g('return_needs_lane'),
             lane_lost_needs_both=g('lane_lost_needs_both'),
+            exit_clear_dist=g('exit_clear_dist'), exit_clear_count=g('exit_clear_count'),
         )
+        self.exit_speed = g('exit_speed'); self.exit_max_m = g('exit_max_m'); self.exit_lane_seen_s = g('exit_lane_seen_s'); self.exit_since = None
         self.lane_lost_s = g('lane_lost_s'); self.lane_ok_s = g('lane_ok_s'); self.cam_ok_since = None
         self.cam_status = None; self.cam_status_t = None; self.cam_lost_since = None; self.cam_was_ok = False
         self.left_deg = g('left_angle_deg')
@@ -91,7 +98,9 @@ class ModeManager(Node):
         right = sector_min(*args, self.right_deg, self.half_w, **kw)
         prev = self.switcher.mode
         lost = self._lane_lost()
-        mode = self.switcher.update(left, right, lane_lost=lost, lane_ok=self._lane_ok())
+        mode = self.switcher.update(left, right, lane_lost=lost, lane_ok=self._lane_ok(), lane_seen=self._lane_ok(self.exit_lane_seen_s))
+        if mode == EXIT and prev != EXIT:
+            self.exit_since = self.get_clock().now().nanoseconds * 1e-9
         if mode != prev:
             why = ' [카메라 테이프 놓침]' if (prev == VISION and mode == LIDAR and lost) else ''
             self.get_logger().info(
@@ -112,11 +121,12 @@ class ModeManager(Node):
         else:                      # no_image 등: 놓침 아님 (카메라 고장은 그냥 정지)
             self.cam_lost_since = None; self.cam_ok_since = None
 
-    def _lane_ok(self):
+    def _lane_ok(self, need_s=None):
         """카메라가 테이프를 lane_ok_s 이상 계속 보고 있음 (상태 토픽이 0.5 s 넘게 끊기면 아님)"""
         now = self.get_clock().now().nanoseconds * 1e-9
         fresh = self.cam_status_t is not None and now - self.cam_status_t < 0.5
-        return fresh and self.cam_ok_since is not None and now - self.cam_ok_since >= self.lane_ok_s
+        need = self.lane_ok_s if need_s is None else need_s
+        return fresh and self.cam_ok_since is not None and now - self.cam_ok_since >= need
 
     def _lane_lost(self):
         """VISION 구간에서 테이프를 본 적이 있고, 그 뒤 'lost' 가 lane_lost_s 이상 이어짐 (상태 토픽이 0.5 s 넘게 끊기면 아님)"""
@@ -132,6 +142,14 @@ class ModeManager(Node):
     def _tick(self):
         mode = self.switcher.mode
         self.mode_pub.publish(String(data=mode))
+        if mode == EXIT:            # 덕트 출구: 직진 (exit_max_m 까지), 그 뒤 정지
+            out = AckermannDriveStamped()
+            now = self.get_clock().now().nanoseconds * 1e-9
+            if self.exit_since is not None and (now - self.exit_since) * self.exit_speed < self.exit_max_m:
+                out.drive.speed = float(self.exit_speed)
+            out.header.stamp = self.get_clock().now().to_msg()
+            self.drive_pub.publish(out)
+            return
 
         stamp = self.last_stamp[mode]
         fresh = (stamp is not None and

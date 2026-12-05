@@ -24,4 +24,12 @@ mode_manager:
     # LIDAR → VISION 복귀는 '양쪽 벽 없음 10스캔' + '카메라가 테이프를 0.5 s 계속 봄' 둘 다일 때만.
     # 12/5 첫 통합 주행: 덕트 안 벽이 0.80~0.95 m (기준 0.8 근처) → 덕트 안에서 VISION 으로 돌아가 테이프가 없어 정지
     return_needs_lane: true
+    # 덕트 출구 (12/5 6번째 주행: 나오는 순간 gap_follow 가 트인 바깥으로 −17° 꺾어 테이프 밖으로 나감)
+    # LIDAR 에서 좌우 벽 둘 다 1.5 m 밖 3스캔 → EXIT: 0.5 m/s 직진, 카메라가 테이프를 0.2 s 잡으면 VISION, 2 m 가도 못 잡으면 정지
+    # (덕트 안 좌우 벽 실측 0.45~1.0 m, 출구에서 0.7 → 3~13 m)
+    exit_clear_dist: 1.5
+    exit_clear_count: 3
+    exit_speed: 0.5
+    exit_max_m: 2.0
+    exit_lane_seen_s: 0.2
     lane_ok_s: 1.0                 # 12/5: 0.5 → 1.0 (출구에서 잠깐 잡았다 놓침)
