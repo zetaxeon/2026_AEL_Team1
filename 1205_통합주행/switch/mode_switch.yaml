@@ -16,6 +16,9 @@ mode_manager:
     # 덕트 입구가 깔때기라 양쪽 벽 0.8 m 조건은 1.5~2 m 더 들어가야 맞음 (12/5 테이프 끝: 왼 5.09 / 오 0.71 m). 0.0 = 끔
     # 이렇게 넘어가면 양쪽 벽을 한 번 볼 때까지 VISION 으로 안 돌아감
     lane_lost_wall_dist: 1.0
+    # 12/5 4번째 주행: 한쪽 벽(왼 0.50, 오 4.5 m 트임)에서 넘기자 라이다가 바깥 빈 바닥 쪽(−20°)으로 꺾어 덕트 끝에 충돌
+    # → 양쪽 벽 모두 1.0 m 안(통로 안)일 때만 넘김. 그 전까지는 카메라 lost_crawl 로 직진
+    lane_lost_needs_both: true
     lane_lost_s: 0.3
     camera_status_topic: "/camera_lane/status"
     # LIDAR → VISION 복귀는 '양쪽 벽 없음 10스캔' + '카메라가 테이프를 0.5 s 계속 봄' 둘 다일 때만.

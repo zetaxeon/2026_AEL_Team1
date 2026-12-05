@@ -48,7 +48,7 @@ class CameraLaneFollower(Node):
         # Lane-lost crawl (default off): after the target goes stale, keep the last steering at
         # lost_crawl_speed for lost_crawl_m metres (time x speed), then stop. Gives the LiDAR mode
         # switch time to see the duct walls instead of stopping just before them. No image -> stop at once.
-        P('lost_crawl_m', 0.0); P('lost_crawl_speed', 0.3)
+        P('lost_crawl_m', 0.0); P('lost_crawl_speed', 0.3); P('lost_crawl_max_steer', 0.1)
         g = lambda n: self.get_parameter(n).value
         if not g('ost_path') or not g('ground_transform_path'):
             raise SystemExit('set ost_path and ground_transform_path')
@@ -70,6 +70,7 @@ class CameraLaneFollower(Node):
         self.last_image_rx = None; self.stopped = True
         self.crawl_m = max(0.0, float(g('lost_crawl_m'))); self.crawl_speed = max(0.0, min(float(g('lost_crawl_speed')), speed))
         self.last_steer = None; self.lost_since = None; self.crawling = False
+        self.crawl_max_steer = abs(float(g('lost_crawl_max_steer')))
         self.stats = dict(frames=0, ok=0, proc=[], e2e=[], radii={}, reasons={}, stops=0)
         self.get_logger().warn(f"publishing to {topic} (dry_run={g('dry_run')}), straight {speed:.2f} / corner {min(g('min_speed'), speed):.2f} m/s, max_steer {g('max_steer'):.2f} rad")
 
@@ -111,7 +112,7 @@ class CameraLaneFollower(Node):
             if self.lost_since is None:
                 self.lost_since = now
             if (now - self.lost_since) * self.crawl_speed < self.crawl_m:
-                self.publish(self.crawl_speed, self.last_steer)
+                self.publish(self.crawl_speed, max(-self.crawl_max_steer, min(self.crawl_max_steer, self.last_steer)))
                 if not self.crawling:
                     self.crawling = True
                     self.get_logger().warn(f'lane lost: crawl {self.crawl_speed:.2f} m/s, steer {self.last_steer:+.2f} for {self.crawl_m:.2f} m')

@@ -35,7 +35,7 @@ def sector_min(ranges, angle_min, angle_increment, center_deg, half_width_deg,
 class SectionSwitcher:
     def __init__(self, wall_dist_thresh=0.8, enter_count=5, exit_count=10,
                  allow_return=True, initial=VISION, lane_lost_wall_dist=0.0,
-                 return_needs_lane=False):
+                 return_needs_lane=False, lane_lost_needs_both=False):
         self.wall_dist_thresh = wall_dist_thresh
         self.enter_count = enter_count
         self.exit_count = exit_count
@@ -46,6 +46,8 @@ class SectionSwitcher:
         # (1205 통합 추가) 카메라가 테이프를 놓쳤고 한쪽 벽이라도 이 거리 안이면 바로 LIDAR. 0 = 끔
         # 덕트 입구가 깔때기라 양쪽 벽 조건(wall_dist_thresh)은 한참 들어가야 맞음 → 그 전에 카메라가 섬
         self.lane_lost_wall_dist = lane_lost_wall_dist
+        # True 면 놓침 전환에 양쪽 벽이 다 lane_lost_wall_dist 안이어야 함 (깔때기 밖에서 넘기면 라이다가 바깥 빈 바닥으로 감, 12/5)
+        self.lane_lost_needs_both = lane_lost_needs_both
         # (1205 통합 추가) True 면 LIDAR → VISION 복귀에 '카메라가 테이프를 다시 봄'이 꼭 필요
         # 12/5 실차: 덕트 폭 약 1.6 m 라 벽이 0.80~0.95 m 로 기준 0.8 근처 → 덕트 안에서 VISION 으로 돌아가 정지
         self.return_needs_lane = return_needs_lane
@@ -67,7 +69,8 @@ class SectionSwitcher:
         if self.mode == VISION and self._walls_seen >= self.enter_count:
             self.mode = LIDAR
         elif (self.mode == VISION and lane_lost and self.lane_lost_wall_dist > 0.0
-              and min(left_dist, right_dist) < self.lane_lost_wall_dist):
+              and (max(left_dist, right_dist) if self.lane_lost_needs_both else min(left_dist, right_dist))
+              < self.lane_lost_wall_dist):
             self.mode = LIDAR
             self._hold_return = True
             self._walls_missing = 0

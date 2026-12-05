@@ -41,7 +41,8 @@ class ModeManager(Node):
         p('lane_lost_s', 0.3)           # [s] 카메라 'lost' 가 이만큼 이어지면 놓친 것으로
         p('camera_status_topic', '/camera_lane/status')
         p('return_needs_lane', False)   # LIDAR → VISION 복귀는 카메라가 테이프를 다시 볼 때만
-        p('lane_ok_s', 0.5)             # [s] 카메라 'ok' 가 이만큼 이어져야 '다시 봄'   # ±[deg] 밖은 안 봄 (TEA 차 뒤 부품 차단, 시뮬과 같게)
+        p('lane_ok_s', 0.5)
+        p('lane_lost_needs_both', False)  # 놓침 전환에 양쪽 벽 모두 lane_lost_wall_dist 안             # [s] 카메라 'ok' 가 이만큼 이어져야 '다시 봄'   # ±[deg] 밖은 안 봄 (TEA 차 뒤 부품 차단, 시뮬과 같게)
 
         g = lambda n: self.get_parameter(n).value
         self.switcher = SectionSwitcher(
@@ -52,6 +53,7 @@ class ModeManager(Node):
             initial=g('initial_mode'),
             lane_lost_wall_dist=g('lane_lost_wall_dist'),
             return_needs_lane=g('return_needs_lane'),
+            lane_lost_needs_both=g('lane_lost_needs_both'),
         )
         self.lane_lost_s = g('lane_lost_s'); self.lane_ok_s = g('lane_ok_s'); self.cam_ok_since = None
         self.cam_status = None; self.cam_status_t = None; self.cam_lost_since = None; self.cam_was_ok = False

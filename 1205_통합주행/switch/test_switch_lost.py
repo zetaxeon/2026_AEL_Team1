@@ -34,3 +34,9 @@ def test_lane_back_releases_hold_without_duct():
     s.update(5.0, 0.7, lane_lost=True)
     for _ in range(9): assert s.update(5.0, 5.0, lane_ok=True) == LIDAR
     assert s.update(5.0, 5.0, lane_ok=True) == VISION
+
+
+def test_needs_both_waits_for_duct():
+    s = SectionSwitcher(lane_lost_wall_dist=1.0, lane_lost_needs_both=True, return_needs_lane=True)
+    for _ in range(20): assert s.update(0.50, 4.5, lane_lost=True) == VISION   # funnel mouth: one wall only
+    assert s.update(0.6, 0.7, lane_lost=True) == LIDAR                          # inside passage
