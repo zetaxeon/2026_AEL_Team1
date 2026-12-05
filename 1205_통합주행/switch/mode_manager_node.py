@@ -49,7 +49,10 @@ class ModeManager(Node):
         p('exit_speed', 0.5)            # [m/s] EXIT 동안 직진 속도
         p('exit_max_m', 2.0)            # [m] 이만큼 가도 테이프를 못 잡으면 정지
         p('exit_lane_seen_s', 0.2)      # [s] EXIT 에서 카메라 'ok' 가 이만큼 이어지면 카메라로
-        p('exit_needs_both', False)     # EXIT → 카메라는 양쪽 테이프로 잡은 목표점('ok_both')일 때만  # 놓침 전환에 양쪽 벽 모두 lane_lost_wall_dist 안             # [s] 카메라 'ok' 가 이만큼 이어져야 '다시 봄'   # ±[deg] 밖은 안 봄 (TEA 차 뒤 부품 차단, 시뮬과 같게)
+        p('exit_needs_both', False)     # EXIT → 카메라는 exit_accept 에 든 검출일 때만
+        p('exit_accept', ['ok_both'])   # 예: ['ok_both', 'ok_right'] (출구 뒤가 왼쪽 코너면 바깥 = 오른쪽 테이프)
+        p('exit_slow_speed', 0.0)       # [m/s] EXIT 에서 카메라로 넘긴 뒤 exit_slow_s 동안 이 속도로 제한. 0 = 끔
+        p('exit_slow_s', 0.0)  # 놓침 전환에 양쪽 벽 모두 lane_lost_wall_dist 안             # [s] 카메라 'ok' 가 이만큼 이어져야 '다시 봄'   # ±[deg] 밖은 안 봄 (TEA 차 뒤 부품 차단, 시뮬과 같게)
 
         g = lambda n: self.get_parameter(n).value
         self.switcher = SectionSwitcher(
@@ -65,7 +68,8 @@ class ModeManager(Node):
         )
         self.exit_speed = g('exit_speed'); self.exit_max_m = g('exit_max_m'); self.exit_lane_seen_s = g('exit_lane_seen_s'); self.exit_since = None
         self.lane_lost_s = g('lane_lost_s'); self.lane_ok_s = g('lane_ok_s'); self.cam_ok_since = None
-        self.exit_needs_both = g('exit_needs_both'); self.cam_both_since = None
+        self.exit_needs_both = g('exit_needs_both'); self.cam_both_since = None; self.exit_accept = set(g('exit_accept'))
+        self.exit_slow_speed = g('exit_slow_speed'); self.exit_slow_s = g('exit_slow_s'); self.exit_handover_t = None
         self.cam_status = None; self.cam_status_t = None; self.cam_lost_since = None; self.cam_was_ok = False
         self.left_deg = g('left_angle_deg')
         self.right_deg = g('right_angle_deg')
@@ -108,17 +112,19 @@ class ModeManager(Node):
             why = ' [카메라 테이프 놓침]' if (prev == VISION and mode == LIDAR and lost) else ''
             self.get_logger().info(
                 f'구간 전환 {prev} → {mode} (L={left:.2f} m, R={right:.2f} m){why}')
+            if prev == EXIT and mode == VISION:
+                self.exit_handover_t = self.get_clock().now().nanoseconds * 1e-9
             if not (prev == EXIT and mode == VISION):   # EXIT→VISION 은 방금 테이프를 봤으니 유지
                 self.cam_was_ok = False   # 다음 구간에서 카메라가 다시 테이프를 봐야 놓침 판정
 
     def _on_cam_status(self, msg):
         now = self.get_clock().now().nanoseconds * 1e-9
         self.cam_status, self.cam_status_t = msg.data, now
-        if msg.data in ('ok', 'ok_both'):
+        if msg.data.startswith('ok'):
             self.cam_was_ok = True; self.cam_lost_since = None
             if self.cam_ok_since is None:
                 self.cam_ok_since = now
-            if msg.data == 'ok_both':
+            if msg.data in self.exit_accept:
                 if self.cam_both_since is None:
                     self.cam_both_since = now
             else:
@@ -173,6 +179,11 @@ class ModeManager(Node):
                  (self.get_clock().now() - stamp).nanoseconds * 1e-9 < self.cmd_timeout)
         if fresh:
             out = self.last_cmd[mode]
+            now = self.get_clock().now().nanoseconds * 1e-9
+            if (mode == VISION and self.exit_slow_speed > 0.0 and self.exit_handover_t is not None
+                    and now - self.exit_handover_t < self.exit_slow_s and out.drive.speed > self.exit_slow_speed):
+                slow = AckermannDriveStamped(); slow.drive.steering_angle = out.drive.steering_angle
+                slow.drive.speed = float(self.exit_slow_speed); out = slow
         else:
             out = AckermannDriveStamped()  # speed 0, steer 0 → 정지
         out.header.stamp = self.get_clock().now().to_msg()

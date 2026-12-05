@@ -183,7 +183,8 @@ class CameraLaneFollower(Node):
         no_image = self.last_image_rx is None or now - self.last_image_rx > self.image_timeout
         stale = self.core.stale(now)
         # 'ok_both' = the last accepted target came from both tapes (mode_manager uses it at the duct exit)
-        self.pub_status.publish(String(data='no_image' if no_image else ('lost' if stale else ('ok_both' if self.last_method == 'both' else 'ok'))))
+        st = 'ok_both' if self.last_method == 'both' else ('ok_left' if self.last_method == 'left_only' else ('ok_right' if self.last_method == 'right_only' else 'ok'))
+        self.pub_status.publish(String(data='no_image' if no_image else ('lost' if stale else st)))
         if stale and not no_image and self.crawl_m > 0.0 and self.crawl_speed > 0.0 and self.last_steer is not None:
             if self.lost_since is None:
                 self.lost_since = now
