@@ -12,3 +12,9 @@ mode_manager:
     sector_half_width_deg: 10.0
     cmd_timeout: 0.3
     scan_half_fov_deg: 135.0
+    # (1205 통합 추가) 카메라가 테이프를 lane_lost_s 동안 놓쳤고 좌/우 한쪽 벽이라도 이 거리 안이면 바로 LIDAR.
+    # 덕트 입구가 깔때기라 양쪽 벽 0.8 m 조건은 1.5~2 m 더 들어가야 맞음 (12/5 테이프 끝: 왼 5.09 / 오 0.71 m). 0.0 = 끔
+    # 이렇게 넘어가면 양쪽 벽을 한 번 볼 때까지 VISION 으로 안 돌아감
+    lane_lost_wall_dist: 1.0
+    lane_lost_s: 0.3
+    camera_status_topic: "/camera_lane/status"

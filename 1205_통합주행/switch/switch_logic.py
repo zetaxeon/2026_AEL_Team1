@@ -34,7 +34,7 @@ def sector_min(ranges, angle_min, angle_increment, center_deg, half_width_deg,
 
 class SectionSwitcher:
     def __init__(self, wall_dist_thresh=0.8, enter_count=5, exit_count=10,
-                 allow_return=True, initial=VISION):
+                 allow_return=True, initial=VISION, lane_lost_wall_dist=0.0):
         self.wall_dist_thresh = wall_dist_thresh
         self.enter_count = enter_count
         self.exit_count = exit_count
@@ -42,9 +42,13 @@ class SectionSwitcher:
         self.mode = initial
         self._walls_seen = 0
         self._walls_missing = 0
+        # (1205 통합 추가) 카메라가 테이프를 놓쳤고 한쪽 벽이라도 이 거리 안이면 바로 LIDAR. 0 = 끔
+        # 덕트 입구가 깔때기라 양쪽 벽 조건(wall_dist_thresh)은 한참 들어가야 맞음 → 그 전에 카메라가 섬
+        self.lane_lost_wall_dist = lane_lost_wall_dist
+        self._hold_return = False   # 이 규칙으로 넘어가면, 양쪽 벽을 한 번 볼 때까지 VISION 복귀 안 함
 
-    def update(self, left_dist, right_dist):
-        """스캔 1개마다 호출. 현재 모드를 반환."""
+    def update(self, left_dist, right_dist, lane_lost=False):
+        """스캔 1개마다 호출. 현재 모드를 반환. lane_lost = 카메라가 테이프를 놓친 상태가 이어짐"""
         both_walls = (left_dist < self.wall_dist_thresh
                       and right_dist < self.wall_dist_thresh)
         if both_walls:
@@ -54,9 +58,16 @@ class SectionSwitcher:
             self._walls_missing += 1
             self._walls_seen = 0
 
+        if both_walls:
+            self._hold_return = False
         if self.mode == VISION and self._walls_seen >= self.enter_count:
             self.mode = LIDAR
-        elif (self.mode == LIDAR and self.allow_return
+        elif (self.mode == VISION and lane_lost and self.lane_lost_wall_dist > 0.0
+              and min(left_dist, right_dist) < self.lane_lost_wall_dist):
+            self.mode = LIDAR
+            self._hold_return = True
+            self._walls_missing = 0
+        elif (self.mode == LIDAR and self.allow_return and not self._hold_return
               and self._walls_missing >= self.exit_count):
             self.mode = VISION
         return self.mode
@@ -67,3 +78,4 @@ class SectionSwitcher:
             self.mode = mode
             self._walls_seen = 0
             self._walls_missing = 0
+            self._hold_return = False

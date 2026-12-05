@@ -35,7 +35,11 @@ class ModeManager(Node):
         p('right_angle_deg', -90.0)
         p('sector_half_width_deg', 10.0)
         p('cmd_timeout', 0.3)           # [s]
-        p('scan_half_fov_deg', 135.0)   # ±[deg] 밖은 안 봄 (TEA 차 뒤 부품 차단, 시뮬과 같게)
+        p('scan_half_fov_deg', 135.0)
+        # (1205 통합 추가) 카메라 테이프 놓침 → 라이다. 0.0 = 끔
+        p('lane_lost_wall_dist', 0.0)   # [m] 한쪽 벽이라도 이 안이면
+        p('lane_lost_s', 0.3)           # [s] 카메라 'lost' 가 이만큼 이어지면 놓친 것으로
+        p('camera_status_topic', '/camera_lane/status')   # ±[deg] 밖은 안 봄 (TEA 차 뒤 부품 차단, 시뮬과 같게)
 
         g = lambda n: self.get_parameter(n).value
         self.switcher = SectionSwitcher(
@@ -44,7 +48,10 @@ class ModeManager(Node):
             exit_count=g('exit_count'),
             allow_return=g('allow_return'),
             initial=g('initial_mode'),
+            lane_lost_wall_dist=g('lane_lost_wall_dist'),
         )
+        self.lane_lost_s = g('lane_lost_s')
+        self.cam_status = None; self.cam_status_t = None; self.cam_lost_since = None; self.cam_was_ok = False
         self.left_deg = g('left_angle_deg')
         self.right_deg = g('right_angle_deg')
         self.half_w = g('sector_half_width_deg')
@@ -63,6 +70,7 @@ class ModeManager(Node):
         self.create_subscription(LaserScan, '/scan', self._on_scan,
                                  qos_profile_sensor_data)
         self.create_subscription(String, '/mode_override', self._on_override, 10)
+        self.create_subscription(String, g('camera_status_topic'), self._on_cam_status, 10)
         self.create_timer(0.02, self._tick)  # 50 Hz
 
         self.get_logger().info(f'mode_manager 시작, 초기 모드 = {self.switcher.mode}')
@@ -77,10 +85,31 @@ class ModeManager(Node):
         left = sector_min(*args, self.left_deg, self.half_w, **kw)
         right = sector_min(*args, self.right_deg, self.half_w, **kw)
         prev = self.switcher.mode
-        mode = self.switcher.update(left, right)
+        lost = self._lane_lost()
+        mode = self.switcher.update(left, right, lane_lost=lost)
         if mode != prev:
+            why = ' [카메라 테이프 놓침]' if (prev == VISION and mode == LIDAR and lost) else ''
             self.get_logger().info(
-                f'구간 전환 {prev} → {mode} (L={left:.2f} m, R={right:.2f} m)')
+                f'구간 전환 {prev} → {mode} (L={left:.2f} m, R={right:.2f} m){why}')
+            self.cam_was_ok = False   # 다음 구간에서 카메라가 다시 테이프를 봐야 놓침 판정
+
+    def _on_cam_status(self, msg):
+        now = self.get_clock().now().nanoseconds * 1e-9
+        self.cam_status, self.cam_status_t = msg.data, now
+        if msg.data == 'ok':
+            self.cam_was_ok = True; self.cam_lost_since = None
+        elif msg.data == 'lost':
+            if self.cam_lost_since is None:
+                self.cam_lost_since = now
+        else:                      # no_image 등: 놓침 아님 (카메라 고장은 그냥 정지)
+            self.cam_lost_since = None
+
+    def _lane_lost(self):
+        """VISION 구간에서 테이프를 본 적이 있고, 그 뒤 'lost' 가 lane_lost_s 이상 이어짐 (상태 토픽이 0.5 s 넘게 끊기면 아님)"""
+        now = self.get_clock().now().nanoseconds * 1e-9
+        fresh = self.cam_status_t is not None and now - self.cam_status_t < 0.5
+        return (fresh and self.cam_was_ok and self.cam_status == 'lost' and self.cam_lost_since is not None
+                and now - self.cam_lost_since >= self.lane_lost_s)
 
     def _on_override(self, msg):
         self.switcher.force(msg.data.strip().upper())

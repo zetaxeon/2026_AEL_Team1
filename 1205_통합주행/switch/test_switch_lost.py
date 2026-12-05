@@ -1,0 +1,20 @@
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parent))
+from switch_logic import SectionSwitcher, VISION, LIDAR
+def test_off_by_default():
+    s = SectionSwitcher()
+    for _ in range(20): assert s.update(5.0, 0.7, lane_lost=True) == VISION
+def test_lost_with_one_wall_switches_and_holds_return():
+    s = SectionSwitcher(lane_lost_wall_dist=1.0, exit_count=10)
+    assert s.update(5.0, 0.7, lane_lost=False) == VISION      # tape still seen
+    assert s.update(5.0, 0.7, lane_lost=True) == LIDAR        # funnel: one wall near
+    for _ in range(50): assert s.update(5.0, 1.2) == LIDAR    # open funnel: no return yet
+    for _ in range(3): s.update(0.6, 0.6)                     # inside duct
+    for _ in range(9): assert s.update(5.0, 5.0) == LIDAR
+    assert s.update(5.0, 5.0) == VISION                       # duct exit -> camera again
+def test_lost_without_wall_stays():
+    s = SectionSwitcher(lane_lost_wall_dist=1.0)
+    for _ in range(20): assert s.update(3.0, 2.5, lane_lost=True) == VISION
+def test_force_clears_hold():
+    s = SectionSwitcher(lane_lost_wall_dist=1.0, exit_count=2)
+    s.update(5.0, 0.7, lane_lost=True); s.force(LIDAR)
+    s.update(5, 5); assert s.update(5, 5) == VISION

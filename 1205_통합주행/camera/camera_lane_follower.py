@@ -28,6 +28,7 @@ from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy
 from sensor_msgs.msg import Image
 from ackermann_msgs.msg import AckermannDriveStamped
 from geometry_msgs.msg import PointStamped
+from std_msgs.msg import String
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lane_auto as la
 from lane_follower_core import LaneFollowerCore
@@ -60,6 +61,8 @@ class CameraLaneFollower(Node):
         topic = '/camera_lane/drive_preview' if g('dry_run') else g('drive_topic')
         self.pub = self.create_publisher(AckermannDriveStamped, topic, 10)
         self.pub_target = self.create_publisher(PointStamped, '/camera_lane/target', 10)
+        # 20 Hz: 'ok' | 'lost' (사진은 오는데 믿을 목표점 없음) | 'no_image'. mode_manager 가 테이프 놓침 판정에 씀
+        self.pub_status = self.create_publisher(String, '/camera_lane/status', 10)
         qos = QoSProfile(reliability=ReliabilityPolicy.BEST_EFFORT, history=HistoryPolicy.KEEP_LAST, depth=1)
         self.create_subscription(Image, g('image_topic'), self.on_image, qos)
         self.create_timer(0.05, self.watchdog)
@@ -103,6 +106,7 @@ class CameraLaneFollower(Node):
         now = self.now_s()
         no_image = self.last_image_rx is None or now - self.last_image_rx > self.image_timeout
         stale = self.core.stale(now)
+        self.pub_status.publish(String(data='no_image' if no_image else ('lost' if stale else 'ok')))
         if stale and not no_image and self.crawl_m > 0.0 and self.crawl_speed > 0.0 and self.last_steer is not None:
             if self.lost_since is None:
                 self.lost_since = now
