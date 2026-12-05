@@ -1,0 +1,41 @@
+{
+  "date": "2026-12-04",
+  "branch": "lidar/integrate-launch",
+  "mac_unittest": {
+    "passed": 12
+  },
+  "ubuntu_humble_pytest": {
+    "passed": 86
+  },
+  "colcon_packages": [
+    "gap_follow",
+    "preview_follow",
+    "lidar_tuning"
+  ],
+  "ros_integration": {
+    "domain_id": 78,
+    "localhost_only": true,
+    "checks": [
+      "grouped apply changes scan output",
+      "invalid group and fixed hardware rejected",
+      "RB held / moving / stale odom blocked",
+      "undo and durable YAML types",
+      "existing gap compatibility",
+      "saved YAML restores values and output on relaunch"
+    ],
+    "result": "PASS"
+  },
+  "browser_checks": [
+    "edit",
+    "apply and readback",
+    "save",
+    "undo",
+    "invalid pair blocked",
+    "load as draft",
+    "switch controller",
+    "no console errors"
+  ],
+  "preserved_original_files": 57,
+  "jetson_deployed": false,
+  "real_vehicle_tested": false
+}

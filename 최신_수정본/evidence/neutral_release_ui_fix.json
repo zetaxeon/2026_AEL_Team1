@@ -1,0 +1,13 @@
+{
+  "local_changes": [
+    "neutral target within +/-6deg for gap_straight_release_s resets turn_sign and pending reversal",
+    "7 gap-stability controls in advanced UI, strict boolean and numeric validation",
+    "LocalBackend migrates missing stability settings; HTTP/profile/ROS type handling preserves booleans"
+  ],
+  "straight_release_default_s": 0.3,
+  "python_tests_passed": 129,
+  "javascript_ui_events_test_passed": true,
+  "same_bag_metrics_changed": false,
+  "jetson_deployed": false,
+  "vehicle_tested": false
+}

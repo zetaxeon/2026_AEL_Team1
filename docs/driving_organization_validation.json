@@ -1,0 +1,36 @@
+{
+  "date": "2026-12-05 KST",
+  "branch": "lidar/Seongjae",
+  "base_commit": "d4846cbbce67dc3c08f5c5d49fc9d737e34e38cf",
+  "historical_proven_folder_unchanged": true,
+  "variants": [
+    {
+      "path": "기존_통합",
+      "tests_passed": 141,
+      "config_yaml_tests_run": false,
+      "config_yaml_tests_note": "Mac test environment has no PyYAML. No system package was installed. Source/config hashes match original branch files.",
+      "ROS_build_run": false
+    },
+    {
+      "path": "1204_2305_개야무짐",
+      "tests_passed": 101,
+      "files_modified": false,
+      "ROS_build_run": false
+    },
+    {
+      "path": "최신_수정본",
+      "tests_passed": 136,
+      "javascript_controls_test_passed": true,
+      "ROS_build_run": false,
+      "vehicle_tested": false,
+      "Jetson_deployed": false
+    }
+  ],
+  "checks": [
+    "Original proven files match git HEAD byte-for-byte",
+    "Existing integration source/config snapshot matches root original",
+    "All Python files parse; all shell scripts pass bash -n",
+    "All variant folders contain COLCON_IGNORE; workspace build paths are explicit"
+  ],
+  "hardware_settings_changed": false
+}

@@ -1,0 +1,2 @@
+domain,localhost_only,preparation,invalid_scan_speed,corner_entry_speed,legacy_corner_speed,steering_limit_deg,passed
+91,True,"{""phase"": ""PREPARE"", ""speed"": 0.3499999940395355, ""steer_deg"": -4.396408780516441}",0.0,0.35,1.0,18.0,True

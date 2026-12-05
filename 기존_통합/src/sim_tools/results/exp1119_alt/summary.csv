@@ -1,0 +1,26 @@
+tag,map,n,finished,laps_mean,time_mean,min_clear_min,min_clear_med,trans_min,steer_rate_mean,steer_step_max,mode_drops,cb_ms,results,col_s
+cmp_improved,track_w1.0_b0.3,5,5,1,33.32,0.082,0.089,0.18,5.0,10.2,0,0.98,"fin,fin,fin,fin,fin",
+cmp_improved,track_w1.0_b0.4,5,5,1,33.77,0.028,0.04,0.2,5.6,9.7,0,0.96,"fin,fin,fin,fin,fin",
+cmp_improved,track_w1.0_b0.5,5,0,0,,0.0,0.0,0.215,4.0,6.7,0,1.0,"col,col,col,col,col",13.67
+cmp_improved,track_w0.8_b0.4,5,0,0,,0.0,0.0,0.12,4.1,5.2,0,0.97,"col,col,col,col,col",13.36
+e2_0_off,track_w1.0_b0.4,5,0,0,,0.0,0.0,0.072,11.3,12.7,0,0.3,"col,col,col,col,col",17.69 17.7
+e2_1_pre,track_w1.0_b0.4,5,0,0,,0.0,0.0,0.072,10.5,12.7,0,0.81,"col,col,col,col,col",17.69 17.7 17.71
+e2_2_disp,track_w1.0_b0.4,5,0,0,,0.0,0.0,0.102,31.5,12.5,0,0.9,"col,col,col,col,col",22.14
+e2_3_pp,track_w1.0_b0.4,5,5,1,37.76,0.04,0.04,0.204,5.1,8.4,0,0.9,"fin,fin,fin,fin,fin",
+e2_4_rate,track_w1.0_b0.4,5,5,1,37.76,0.04,0.04,0.204,5.1,8.4,0,0.91,"fin,fin,fin,fin,fin",
+e2_5_speed,track_w1.0_b0.4,5,5,1,33.77,0.028,0.04,0.2,5.6,9.7,0,0.99,"fin,fin,fin,fin,fin",
+e3_delay0.05,track_w1.0_b0.4,5,5,1,33.83,0.028,0.04,0.2,5.5,9.4,0,0.99,"fin,fin,fin,fin,fin",
+e3_delay0.1,track_w1.0_b0.4,5,5,1,33.93,0.028,0.04,0.2,5.8,9.4,0,0.97,"fin,fin,fin,fin,fin",
+e3_drop0.3,track_w1.0_b0.4,5,5,1,33.91,0.028,0.04,0.18,13.8,18.0,0,1.16,"fin,fin,fin,fin,fin",
+e3_drop0.5,track_w1.0_b0.4,5,3,0.6,34.29,0.0,0.02,0.18,56.4,18.0,0,1.2,"col,col,fin,fin,fin",22.32 22.47
+e3_noise0.02,track_w1.0_b0.4,5,5,1,33.99,0.04,0.04,0.2,6.5,9.8,0,0.97,"fin,fin,fin,fin,fin",
+e3_noise0.05,track_w1.0_b0.4,5,5,1,34.75,0.04,0.045,0.2,12.6,11.6,0,0.99,"fin,fin,fin,fin,fin",
+final_fast,track_w1.0_b0.4,5,5,3,74.77,0.04,0.045,0.18,6.3,12.4,0,0.91,"fin,fin,fin,fin,fin",
+final_safe,track_w1.0_b0.4,5,5,3,100.88,0.028,0.04,0.2,5.7,9.7,0,0.92,"fin,fin,fin,fin,fin",
+p_bp_current,track_w1.0_b0.4,5,5,1,33.78,0.028,0.04,0.2,5.6,9.7,0,0.96,"fin,fin,fin,fin,fin",
+p_disp_fixed,track_w1.0_b0.4,5,5,1,33.78,0.04,0.04,0.2,5.4,9.3,0,0.94,"fin,fin,fin,fin,fin",
+p_hw0.15,track_w1.0_b0.4,5,5,1,33.78,0.02,0.028,0.18,4.2,10.8,0,0.97,"fin,fin,fin,fin,fin",
+p_hw0.20,track_w1.0_b0.4,5,5,1,33.78,0.04,0.045,0.18,4.5,10.2,0,0.97,"fin,fin,fin,fin,fin",
+p_tgt_balanced,track_w1.0_b0.4,5,0,0,,0.0,0.0,0.22,5.3,6.3,0,1.92,"col,col,col,col,col",13.67 13.68
+p_tgt_furthest,track_w1.0_b0.4,5,0,0,,0.0,0.0,0.215,3.3,2.0,0,1.09,"col,col,col,col,col",13.68 13.69
+p_thr_relative,track_w1.0_b0.4,5,0,0,,0.0,0.0,0.247,3.4,1.9,0,1.01,"col,col,col,col,col",13.68

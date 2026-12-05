@@ -1,0 +1,90 @@
+{
+  "last_autonomous_run": {
+    "original": {
+      "frames": 236,
+      "steer_total_variation_deg": 330.5701467734574,
+      "steer_rms_deg": 9.960031037200764,
+      "steer_reversals_above3deg": 8,
+      "target_jumps_over25deg": 7,
+      "target_total_variation_deg": 846.7371068748322,
+      "target_reversals_above10deg": 6,
+      "no_gap_frames": 0,
+      "max_speed_request": 3.999999488253266
+    },
+    "first_fix": {
+      "frames": 236,
+      "steer_total_variation_deg": 252.79454240998064,
+      "steer_rms_deg": 8.849446189633161,
+      "steer_reversals_above3deg": 8,
+      "target_jumps_over25deg": 5,
+      "target_total_variation_deg": 596.1162389596193,
+      "target_reversals_above10deg": 6,
+      "no_gap_frames": 0,
+      "max_speed_request": 3.984109304234772
+    },
+    "reversal_fix": {
+      "frames": 236,
+      "steer_total_variation_deg": 236.39641379822126,
+      "steer_rms_deg": 9.225745262898403,
+      "steer_reversals_above3deg": 6,
+      "target_jumps_over25deg": 4,
+      "target_total_variation_deg": 556.6446411665212,
+      "target_reversals_above10deg": 6,
+      "no_gap_frames": 0,
+      "max_speed_request": 3.984109304234772
+    }
+  },
+  "straight_hunting": {
+    "original": {
+      "frames": 56,
+      "steer_total_variation_deg": 158.5779991346995,
+      "steer_rms_deg": 11.457259493215307,
+      "steer_reversals_above3deg": 3,
+      "target_jumps_over25deg": 5,
+      "target_total_variation_deg": 403.27608347647157,
+      "target_reversals_above10deg": 3,
+      "no_gap_frames": 0,
+      "max_speed_request": 3.999999488253266
+    },
+    "first_fix": {
+      "frames": 56,
+      "steer_total_variation_deg": 114.27577897665665,
+      "steer_rms_deg": 8.886292505018936,
+      "steer_reversals_above3deg": 5,
+      "target_jumps_over25deg": 3,
+      "target_total_variation_deg": 269.4055439733741,
+      "target_reversals_above10deg": 3,
+      "no_gap_frames": 0,
+      "max_speed_request": 3.9692796241207042
+    },
+    "reversal_fix": {
+      "frames": 56,
+      "steer_total_variation_deg": 102.22028261176722,
+      "steer_rms_deg": 9.627066462963384,
+      "steer_reversals_above3deg": 3,
+      "target_jumps_over25deg": 2,
+      "target_total_variation_deg": 242.29854307931873,
+      "target_reversals_above10deg": 3,
+      "no_gap_frames": 0,
+      "max_speed_request": 3.9692796241207042
+    }
+  },
+  "conditions": {
+    "same_bag": "drive_20261204_231702_030798",
+    "same_scans": true,
+    "sign_reversal_threshold_deg": 3,
+    "focus_interval_KST": [
+      "23:18:07",
+      "23:18:09.8"
+    ],
+    "full_interval_KST": [
+      "23:17:58",
+      "23:18:09.8"
+    ],
+    "gap_reverse_small_deg": 15.0,
+    "gap_reverse_confirm_s": 0.3,
+    "vehicle_tested": false,
+    "closed_loop_collision_free_validated": false,
+    "unit_tests_passed": 96
+  }
+}

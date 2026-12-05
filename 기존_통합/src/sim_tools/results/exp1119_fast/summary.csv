@@ -1,0 +1,8 @@
+tag,map,n,finished,time_mean,min_clear_min,min_clear_med,min_clear_s,box1,box2,box3,trans_min,results,col_s
+f_delay0.1,track_w1.0_b0.4,5,5,73.6,0.02,0.02,22.62,0.045,0.063,0.02,0.22,"fin,fin,fin,fin,fin",
+f_drop0.3,track_w1.0_b0.4,5,5,74.2,0.02,0.02,13.51,0.02,0.06,0.028,0.18,"fin,fin,fin,fin,fin",
+f_drop0.3_burst,track_w1.0_b0.4,5,0,,0.0,0.0,17.88,0.0,0.0,,0.224,"col,col,col,col,col","17.89,13.52,13.53,13.52,13.52"
+f_drop0.3_grid,track_w1.0_b0.4,5,5,73.8,0.028,0.028,13.48,0.028,0.06,0.028,0.2,"fin,fin,fin,fin,fin",
+f_noise0.05,track_w1.0_b0.4,5,5,74.6,0.02,0.028,13.51,0.02,0.06,0.028,0.2,"fin,fin,fin,fin,fin",
+fast_ld175,track_w1.0_b0.4,5,5,73.8,0.02,0.028,13.5,0.02,0.06,0.028,0.22,"fin,fin,fin,fin,fin",
+fast_ld225,track_w1.0_b0.4,5,4,79.0,0.0,0.02,22.6,0.02,0.057,0.0,0.08,"fin,fin,col,fin,fin",22.61

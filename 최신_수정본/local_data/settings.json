@@ -1,0 +1,27 @@
+{
+  "values": {
+    "use_gap_stability": true,
+    "gap_switch_width_ratio": 1.35,
+    "gap_switch_hold_s": 0.2,
+    "gap_target_tau_s": 0.25,
+    "gap_reverse_small_deg": 15.0,
+    "gap_reverse_confirm_s": 0.3,
+    "gap_straight_release_s": 0.3,
+    "max_speed": 4,
+    "min_speed": 1,
+    "pp_lookahead_max": 1.3,
+    "max_steering_angle_deg": 20,
+    "max_steer_rate_deg": 110,
+    "front_slowdown_distance": 1.2,
+    "front_block_dist": 2,
+    "half_width": 0.19,
+    "gap_threshold": 1.6,
+    "side_slow_dist": 0.25,
+    "max_fill_gap": 5,
+    "max_bridge": 30,
+    "gate_max_speed": 3.5
+  },
+  "corner_speed": 1.5,
+  "source": "1204_2305_개야무짐 백업 + 사용자 요청 코너 한계속도 1.5m/s",
+  "vehicle_connected": false
+}
