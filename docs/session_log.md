@@ -387,3 +387,23 @@
 - Percent is a clamped linear voltage index between10.5V (display endpoint only) and12.7V (user-confirmed full VESC reading). No VESC cutoff/control settings were changed.
 - Stale ROS samples expire after2s; explicit idle reads expire after30s. The UI hides the current estimate when stale.
 - Latest snapshot:151 Python tests and JavaScript controls test passed. Existing Jetson UI package built; idle API and actual page button were verified. Vehicle runtime was not started by this task. Latest driving algorithm was not deployed by this battery-only change.
+
+### 카메라 + 라이다 통합 — 2026-12-05 (브랜치 `camera/namryeol`, 폴더 `1205_통합주행/`)
+- **목표:** 카메라 차선 주행기(12/3 실차 검증)와 `1205_1710_카메라통합용_original` 라이다 주행기를 이어서 한 바퀴. 라이다 원본 폴더는 고치지 않음
+- **구조:** 카메라 → `/drive_vision`, gap_follow → `/drive_lidar` (`lidar/lidar_drive.yaml` = corner_drive.yaml 사본, 출력 토픽만 다름),
+  `switch/mode_manager_node.py`(팀 mode_manager 사본 + 아래 규칙) → `/drive_auto` → 원본 trial_deadman_gate(RB) → mux(LB 우선) → VESC.
+  하드웨어 launch 는 원본 `manual_launch.py` 그대로, `ROS_DOMAIN_ID=93`. 실행 `bash 1205_통합주행/run_integrated.sh [mode:=auto|vision|lidar]`
+- **바퀴 띄운 시험 (데드맨 상한 1.0):** RB 안 누름 → 0, LIDAR 수동 전환 → 1.00 (라이다 명령 3.8~3.9 가 상한에 잘림), RB 뗌 → 즉시 0, LB+스틱 → 사람 조종 우선
+- **바꾼 것 (모두 실차 주행 기록으로 원인 확인 후)**
+  | 항목 | 이전 | 이후 | 이유 |
+  |---|---|---|---|
+  | 덕트 입구 전환 | 양쪽 벽 0.8 m 5스캔 | + 카메라 테이프 놓침 & 양쪽 벽 1.0 m (`lane_lost_needs_both`) | 테이프 끝은 깔때기 밖(왼 0.50 / 오 4.5 m). 한쪽 벽에서 넘기자 gap_follow 가 트인 바깥으로 −20° → 충돌 |
+  | 테이프 끝 | 정지 | 0.5 m/s 직진 최대 1.5 m (`lost_crawl_*`: 2 s 이상 따라오다, 조향 ±0.12 rad 안에서 놓쳤을 때만) | 통로 안까지 들어가야 라이다 |
+  | 덕트 안 복귀 | 벽 없음 10스캔 → VISION | 끔 (`allow_return: false`) | 덕트 폭 1.6 m 라 벽 0.80~0.95 m 가 기준 근처 → 덕트 안에서 카메라로 돌아가 정지 |
+  | 덕트 출구 | — | EXIT: 좌우 둘 다 1.1 m 밖 또는 한쪽 2.5 m 밖 2스캔 → 0.5 m/s 직진(최대 2.5 m) | 출구에서 gap_follow 가 트인 쪽으로 −17° 꺾어 테이프 밖. 덕트 안 1891 스캔 중 한쪽 > 2.0 m 는 출구뿐 |
+  | 출구 → 카메라 | — | 카메라 `ok_both` 또는 `ok_right` 0.2 s (`exit_accept`), 넘긴 뒤 3 s 0.5 m/s, 놓치면 다시 EXIT | 출구 뒤 1.5 m 직선 + 왼쪽 90°. 안쪽 테이프는 시야 밖이라 바깥(오른쪽) 테이프만 보임 |
+  | 카메라 어두운 바닥 | V ≥ 120 | 못 찾았을 때만 V ≥ 60 재시도 (`dark_v_min`) | 출구 쪽 테이프 V ≈ 80, 바닥 29. 밝은 바닥 결과는 그대로 (12/3 사진 41장) |
+  | 카메라 속도 | 1.8 / 0.9 | 1.0 / 0.7 (통합 첫 시험) | 이 세트의 VESC 설정에서 다시 올릴 예정 |
+- **결과:** 1.0 m/s 상한, 테이프에서 출발 → **연속 3바퀴** (약 22 s/바퀴, 80 s 동안 RB 유지, 정지·이탈 없음). 그 전 시험 13회는 위 표의 문제로 실패/수정
+- **실수·주의:** Mac 에 브리지가 여러 개 떠서 통합 실행이 3개 동시에 뜸 (VESC 드라이버 3개) → `run_integrated.sh` 에 flock. 원본 폴더 `validation/` 이 git 에 없어 LB 가드가 죽음 → 실행 스크립트에서 생성
+- **다음:** 속도 올리기 (카메라 1.8/0.9, 데드맨 상한 4.0 — 라이다 검증값), 출구 코너 다시 확인. 출구 처리는 이 트랙 모양(출구 뒤 왼쪽 90°)에 맞춘 값
