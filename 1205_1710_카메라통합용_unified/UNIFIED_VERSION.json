@@ -1,0 +1,38 @@
+{
+  "name": "1204-unified-v1",
+  "status": "NOT_APPLIED",
+  "baseline_profile": "1204_2305_개야무짐",
+  "source_thread": "172.16.65.67 SSH 접속",
+  "source_thread_id": "01a23aa4-4bab-7ea2-a7bd-cd771076d97c",
+  "contributions": {
+    "ssh_v2": [
+      "current-gap overlap tracking",
+      "1.35x advantage + 0.20s switch confirmation",
+      "target smoothing tau 0.25s projected into current central free band",
+      "small reverse under 15deg confirmation 0.30s when old side remains viable"
+    ],
+    "this_chat": [
+      "widest subthreshold contiguous candidate selection",
+      "preserve min-speed classification for subthreshold candidates",
+      "last supported direction when all candidates vanish"
+    ]
+  },
+  "excluded": [
+    "duplicate 20% AND 10cm width filter",
+    "old PREPARE/TURN outside-corner maneuver"
+  ],
+  "hashes": {
+    "sources/ssh_v2/gap_follow/gap_follow/gap_stability.py": "da530083e66cbab0a1247ba982f1fe8edf0d16134220146dac69ffe3c406e32a",
+    "sources/ssh_v2/gap_follow/gap_follow/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "sources/ssh_v2/gap_follow/gap_follow/core.py": "5d19505aad62b6bcda710f5970c2fc6adeba037f6ffe2c366a41a7404e5befca",
+    "sources/ssh_v2/gap_follow/gap_follow/gap_follow_node.py": "cd2696ee48eb4d3de9d0d26db2709b9bfc9c3c2b1e001f6f3630781f34b76551"
+  },
+  "verification": {
+    "unit_tests": 129,
+    "subtests": 14,
+    "ros_node_frames": 228,
+    "hardware_output": false,
+    "applied": false
+  },
+  "current_site_runtime_root": "/home/hyu/codex_1204_candidate_ws_20261204"
+}

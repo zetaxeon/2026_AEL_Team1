@@ -1,0 +1,287 @@
+--- /dev/null
++++ b/gap_follow/test/test_widest_fallback.py
+@@ -0,0 +1,25 @@
++import importlib.util,sys,numpy as np
++from gap_follow import core as m
++
++def cfg():return m.GapFollowConfig(use_widest_gap_fallback=True,hold_gap_direction=True,use_disparity=False,use_pp_steer=False,median_window=1,max_fill_gap=0,gap_threshold=1.6,min_gap_width=.31,max_steering_angle_deg=20)
++def test_wider_shorter_gap_wins_over_farther_narrow_gap():
++ a=np.linspace(-np.pi/2,np.pi/2,721);r=np.full(len(a),.8)
++ r[abs(a+.4)<.06]=2.;r[abs(a-.2)<.012]=4.
++ steer,speed,d=m.compute_drive(r,a[0],a[1]-a[0],cfg())
++ assert not d['ok'] and d['fallback'] and d['alpha']<0
++ assert .18<d['fallback_width']<.31 and speed==cfg().min_speed
++ assert steer<0
++
++def test_no_known_free_candidate_is_not_marked_valid():
++ a=np.linspace(-np.pi/2,np.pi/2,721);r=np.full(len(a),.8)
++ _,_,d=m.compute_drive(r,a[0],a[1]-a[0],cfg())
++ assert not d['ok'] and 'fallback_candidate' not in d
++
++def test_existing_front_stop_is_preserved():
++ a=np.linspace(-np.pi/2,np.pi/2,721);r=np.full(len(a),.2);r[abs(a+.4)<.06]=2.
++ _,speed,d=m.compute_drive(r,a[0],a[1]-a[0],cfg())
++ assert d.get('fallback_candidate') and speed==0
++
++def test_complete_scan_loss_still_stops():
++ _,speed,d=m.compute_drive(np.zeros(721),-np.pi/2,np.pi/720,cfg())
++ assert speed==0 and not d['ok']
+--- /dev/null
++++ b/gap_follow/test/test_target_controller.py
+@@ -0,0 +1,37 @@
++import numpy as np
++from gap_follow.core import GapFollowConfig
++from gap_follow.unified_controller import UnifiedController as HoldDirectionController
++
++def config():return GapFollowConfig(use_widest_gap_fallback=True,hold_gap_direction=True,use_disparity=False,use_pp_steer=False,median_window=1,max_fill_gap=0,gap_threshold=1.6,min_gap_width=.31,max_steering_angle_deg=20)
++def scans():
++ a=np.linspace(-np.pi/2,np.pi/2,721);right=np.full(len(a),.8);right[abs(a+.4)<.06]=2.
++ lost=np.full(len(a),.8);lost[abs(a-.3)<.05]=.95
++ return a,right,lost
++
++def compute(ctl,a,r):return ctl.compute(r,a[0],a[1]-a[0],config())
++
++def test_candidate_loss_holds_prior_right_target_instead_of_left_farthest():
++ a,right,lost=scans();ctl=HoldDirectionController()
++ st,_,d=compute(ctl,a,right);assert st<0 and d.get('fallback_candidate')
++ held,speed,d=compute(ctl,a,lost)
++ assert held==st and d['alpha']<0 and d['held_direction']
++ assert speed==config().min_speed and not d['ok']
++
++def test_current_close_front_stop_is_preserved_while_holding():
++ a,right,lost=scans();ctl=HoldDirectionController();compute(ctl,a,right)
++ lost[abs(a)<.2]=.2
++ st,speed,d=compute(ctl,a,lost)
++ assert st<0 and speed==0 and d['held_direction']
++
++def test_scan_dropout_stops_and_forgets_held_direction():
++ a,right,lost=scans();ctl=HoldDirectionController();compute(ctl,a,right)
++ _,speed,_=compute(ctl,a,np.zeros(len(a)))
++ assert speed==0 and ctl.last_supported is None
++ st,_,d=compute(ctl,a,lost)
++ assert st>0 and not d.get('held_direction')
++
++def test_reappearing_opposite_candidate_can_be_selected():
++ a,right,lost=scans();ctl=HoldDirectionController();compute(ctl,a,right);compute(ctl,a,lost)
++ left=np.full(len(a),.8);left[abs(a-.4)<.06]=2.
++ st,_,d=compute(ctl,a,left)
++ assert st>0 and d.get('fallback_candidate') and not d.get('held_direction')
+--- /dev/null
++++ b/gap_follow/test/test_unified_interactions.py
+@@ -0,0 +1,37 @@
++import numpy as np
++from gap_follow.core import GapFollowConfig
++from gap_follow.unified_controller import UnifiedController
++
++def setup():
++ a=np.linspace(-np.pi/2,np.pi/2,721)
++ cfg=GapFollowConfig(use_gap_stability=True,use_widest_gap_fallback=True,hold_gap_direction=True,use_disparity=False,use_pp_steer=False,median_window=1,max_fill_gap=0,gap_threshold=1.6,min_gap_width=.31,max_steering_angle_deg=20)
++ return UnifiedController(),cfg,a
++
++def calc(c,cfg,a,r):return c.compute(r,a[0],a[1]-a[0],cfg,dt=.05)
++
++def test_valid_to_narrow_to_missing_uses_single_history_and_keeps_speed_class():
++ c,cfg,a=setup();wide=np.full(len(a),.8);wide[abs(a+.5)<.13]=2.5
++ st,_,d=calc(c,cfg,a,wide);assert d['ok'] and st<0
++ narrow=np.full(len(a),.8);narrow[abs(a+.5)<.05]=2.
++ st,sp,d=calc(c,cfg,a,narrow)
++ assert not d['ok'] and d['fallback_candidate'] and st<0 and sp==cfg.min_speed
++ assert c.tracker.bounds is not None
++ last=st
++ st,sp,d=calc(c,cfg,a,np.full(len(a),.8))
++ assert st==last and d['held_direction'] and sp==cfg.min_speed
++
++def test_returning_valid_opposite_route_is_not_blocked_by_old_narrow_route():
++ c,cfg,a=setup();right=np.full(len(a),.8);right[abs(a+.5)<.05]=2.
++ calc(c,cfg,a,right)
++ left=np.full(len(a),.8);left[abs(a-.5)<.14]=2.5
++ st,_,d=calc(c,cfg,a,left)
++ assert d['ok'] and d['gap'] and 'fallback_candidate' not in d and st>0
++
++def test_reset_clears_tracker_and_direction_memory():
++ c,cfg,a=setup();r=np.full(len(a),.8);r[abs(a+.5)<.14]=2.5
++ calc(c,cfg,a,r);assert c.last_supported is not None
++ c.reset();assert c.last_supported is None and c.tracker.target is None and c.tracker.bounds is None
++
++def test_old_baseline_mode_keeps_new_features_disabled_by_default():
++ cfg=GapFollowConfig()
++ assert not cfg.use_gap_stability and not cfg.use_widest_gap_fallback and not cfg.hold_gap_direction
+--- a/gap_follow/gap_follow/core.py
++++ b/gap_follow/gap_follow/core.py
+@@ -35,7 +35,7 @@
+ """
+ 
+ import warnings
+-from dataclasses import dataclass, fields
++from dataclasses import dataclass, fields, replace
+ 
+ import numpy as np
+ from numpy.lib.stride_tricks import sliding_window_view
+@@ -95,6 +95,8 @@
+     min_gap_width: float = 0.31          # [m] 실제 폭 = 각도 폭 × 틈 안 최소 거리. 미만이면 후보 제외
+     target_mode: str = 'center'          # furthest | center | balanced
+     balance_lookahead: float = 1.5       # [m] balanced: 목표 방향 앞 이 거리 안의 점으로 좌우 여유 비교
++    use_widest_gap_fallback: bool = False
++    hold_gap_direction: bool = False
+     use_gap_stability: bool = False     # Stateful node/replay only; preserve stateless callers.
+     gap_switch_width_ratio: float = 1.35
+     gap_switch_hold_s: float = 0.20
+@@ -661,22 +663,41 @@
+     dbg['front_block'] = blocked
+     starts, ends, widths = find_gaps(sel_gap, inc, thr)
+     gap = select_gap(starts, ends, widths, cfg.min_gap_width)
++    narrow_fallback = False
++    fallback_candidates = np.flatnonzero((widths > 0) & ((ends-starts) >= 3))
+     tracking = cfg.use_gap_stability and tracker is not None
+     if tracking:
+-        gap = tracker.select(starts, ends, widths, sel_ang, cfg, dt)
++        if gap is not None:
++            gap = tracker.select(starts, ends, widths, sel_ang, cfg, dt)
++        elif cfg.use_widest_gap_fallback and fallback_candidates.size:
++            # Observe the same route/target continuity in the relaxed pool.
++            # This pool is NOT certified by the normal width threshold.
++            pool = fallback_candidates
++            gap = tracker.select(starts[pool], ends[pool], widths[pool], sel_ang,
++                                 replace(cfg, min_gap_width=0.0), dt)
++            narrow_fallback = gap is not None
++        else:
++            gap = tracker.select(starts, ends, widths, sel_ang, cfg, dt)
++    elif gap is None and cfg.use_widest_gap_fallback and fallback_candidates.size:
++        j = int(fallback_candidates[np.argmax(widths[fallback_candidates])])
++        gap = (int(starts[j]), int(ends[j]))
++        narrow_fallback = True
++    if narrow_fallback:
++        dbg.update(fallback=True, fallback_candidate=(s0+c0+gap[0], s0+c0+gap[1]),
++                   fallback_width=float(widths[np.flatnonzero(starts == gap[0])[0]]))
+     if gap is None:
+         # 틈 후보가 없으면 디버그를 위해 가장 먼 방향을 기록한다.
+         best = find_best_point(0, sel.size, sel, center_ties=True)
+         dbg['fallback'] = True
+     else:
+-        if cfg.target_mode == 'balanced':
++        if cfg.target_mode == 'balanced' and not narrow_fallback:
+             # 실제 형상(확장 전) 기준으로 좌우 여유를 맞춤. 확장값을 쓰면 부풀린 상자 반대쪽(벽)으로 쏠림
+             # 앞 lookahead 안 점만 의미 있음: 거리 > lookahead+1 m 이면 횡거리 > ~2 m 라 제외 (계산량)
+             fin = np.isfinite(pre) & (pre > 0) & (pre <= cfg.balance_lookahead + 1.0)
+             pts = np.stack([pre[fin] * np.cos(ang[fin]), pre[fin] * np.sin(ang[fin])], axis=1)
+         else:
+             pts = None
+-        best = choose_target(gap[0], gap[1], sel, cfg.target_mode, sel_ang, pts,
++        best = choose_target(gap[0], gap[1], sel, 'center' if narrow_fallback else cfg.target_mode, sel_ang, pts,
+                              cfg.balance_lookahead)
+         if tracking:
+             best = tracker.target_index(best, gap, sel_ang, cfg, dt)
+@@ -694,7 +715,7 @@
+     # [7] 속도 (측면 거리 = |θ| ≥ side_min_angle 인 점의 LiDAR 거리 − 차폭/2, 전처리 후·확장 전)
+     smask = (np.abs(ang) >= np.deg2rad(cfg.side_min_angle_deg)) & np.isfinite(pre) & (pre > 0)
+     side = float(pre[smask].min() - cfg.car_width / 2.0) if smask.any() else np.inf
+-    if gap is None:
++    if gap is None or narrow_fallback:
+         speed = 0.0 if cfg.stop_without_gap or front < cfg.stop_dist else min(cfg.min_speed, cfg.max_speed)
+     elif cfg.use_speed_control:
+         speed = speed_control(front, steer, cfg, side)
+@@ -702,8 +723,8 @@
+         speed = speed_baseline(front, steer, cfg)
+     speed = float(min(speed, cfg.max_speed))
+ 
+-    dbg.update(ok=gap is not None, front=front, side=side,
+-               gap=None if gap is None else (s0 + c0 + gap[0], s0 + c0 + gap[1]),
++    dbg.update(ok=gap is not None and not narrow_fallback, front=front, side=side,
++               gap=None if gap is None or narrow_fallback else (s0 + c0 + gap[0], s0 + c0 + gap[1]),
+                gap_width=float(widths.max()) if widths.size else 0.0,
+                target_index=s0 + c0 + best, alpha=alpha, target_dist=tdist)
+     return steer, speed, dbg
+--- /dev/null
++++ b/gap_follow/gap_follow/unified_controller.py
+@@ -0,0 +1,33 @@
++"""Single state owner: tracked gap/target plus last-direction fallback."""
++import numpy as np
++from gap_follow.core import compute_drive
++from gap_follow.gap_stability import GapTracker
++
++
++class UnifiedController:
++    def __init__(self):
++        self.reset()
++
++    def reset(self):
++        self.last_supported = None
++        self.tracker = GapTracker()
++
++    def compute(self, ranges, angle_min, angle_increment, cfg, dt=.05, **kwargs):
++        steer, speed, dbg = compute_drive(ranges, angle_min, angle_increment, cfg, tracker=self.tracker, dt=dt, **kwargs)
++        pre = np.asarray(dbg.get('pre', []), float)
++        if not np.any(np.isfinite(pre) & (pre > 0)):
++            # A scan dropout is not a remembered free passage.
++            self.reset()
++            return steer, speed, dbg
++        if not cfg.hold_gap_direction:
++            self.last_supported = None
++            return steer, speed, dbg
++        supported = dbg['ok'] or dbg.get('fallback_candidate') is not None
++        if supported:
++            self.last_supported = (steer, dbg['alpha'], dbg['target_dist'])
++        elif self.last_supported is not None:
++            steer, alpha, distance = self.last_supported
++            dbg.update(alpha=alpha, target_dist=distance, target_index=None,
++                       held_direction=True)
++            # Keep the current scan's speed / existing front stop unchanged.
++        return steer, speed, dbg
+--- a/gap_follow/gap_follow/gap_follow_node.py
++++ b/gap_follow/gap_follow/gap_follow_node.py
+@@ -28,8 +28,8 @@
+ from sensor_msgs.msg import LaserScan
+ from visualization_msgs.msg import Marker, MarkerArray
+ 
+-from gap_follow.core import GapFollowConfig, compute_drive, limit_steer_rate
+-from gap_follow.gap_stability import GapTracker
++from gap_follow.core import GapFollowConfig, limit_steer_rate
++from gap_follow.unified_controller import UnifiedController
+ 
+ CFG_NAMES = {f.name for f in fields(GapFollowConfig)}
+ 
+@@ -51,7 +51,7 @@
+         self.add_on_set_parameters_callback(self._on_set_params)
+ 
+         self.prev_steer = 0.0
+-        self.gap_tracker = GapTracker()
++        self.controller = UnifiedController()
+         self.prev_stamp = None
+         self.times_ms = []
+         self.last_log = time.monotonic()
+@@ -77,7 +77,9 @@
+             body = (f'algorithm=improved preprocess={c.use_preprocess} disparity={c.use_disparity}'
+                     f'({c.disparity_mode},{c.bp_ref},hw={c.half_width}) pp={c.use_pp_steer} '
+                     f'rate={c.use_steer_rate_limit} speed={c.use_speed_control} '
+-                    f'target={c.target_mode} gap_thr={c.gap_threshold} front_block={c.use_front_block}')
++                    f'target={c.target_mode} gap_thr={c.gap_threshold} front_block={c.use_front_block} '
++                    f'version=1204-unified-v1 stability={c.use_gap_stability} '
++                    f'narrow={c.use_widest_gap_fallback} hold={c.hold_gap_direction}')
+         self.get_logger().info(f'{head} | {body} max_speed={c.max_speed:.2f} debug={self.debug}')
+ 
+     def _on_set_params(self, params):
+@@ -93,7 +95,7 @@
+         except (ValueError, TypeError) as e:
+             return SetParametersResult(successful=False, reason=str(e))
+         self.cfg, self.debug = cfg, debug
+-        self.gap_tracker.reset()
++        self.controller.reset()
+         self._log_cfg('파라미터 변경 ' + ','.join(p.name for p in params))
+         return SetParametersResult(successful=True)
+ 
+@@ -104,12 +106,12 @@
+         stamp = scan.header.stamp.sec + scan.header.stamp.nanosec * 1e-9
+         elapsed = .05 if self.prev_stamp is None else stamp - self.prev_stamp
+         if elapsed <= 0. or elapsed > .3:
+-            self.gap_tracker.reset()
++            self.controller.reset()
+         dt = float(np.clip(elapsed, 0.0, .2))
+-        steer, speed, dbg = compute_drive(
++        steer, speed, dbg = self.controller.compute(
+             scan.ranges, scan.angle_min, scan.angle_increment, c,
+             range_min=scan.range_min, range_max=scan.range_max,
+-            tracker=self.gap_tracker, dt=dt)
++            dt=dt)
+         if not dbg['ok']:
+             self.n_stop += 1
+ 

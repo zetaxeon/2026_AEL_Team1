@@ -3,11 +3,12 @@
   "entries": [
     {
       "name": "기존 통합",
-      "path": "기존_통합",
+      "path": "archive_시행착오/기존_통합",
       "source": "existing root integration",
       "proven_car_version": false,
       "corner_controller": "scan-only 18deg corner entry",
-      "launch": "team1_bringup/team1_all_launch.py"
+      "launch": "team1_bringup/team1_all_launch.py",
+      "archived": true
     },
     {
       "name": "1204_2305_개야무짐",
@@ -35,6 +36,15 @@
       "proven_car_version": true,
       "recommended_for_camera_integration": true,
       "corner_controller": "improved gap follow (original, max_steer_rate=180, half_width=0.20, gap_threshold=1.7, gate_max_speed=4.0)",
+      "launch": "run_lidar_auto.sh"
+    },
+    {
+      "name": "1205_1710_카메라통합용_unified",
+      "path": "1205_1710_카메라통합용_unified",
+      "source": "Jetson unified (1204 통합본 v1) + 1205_1710_속도빠름_가운데장애물통과 preset",
+      "proven_car_version": true,
+      "recommended_for_camera_integration": true,
+      "corner_controller": "UnifiedController (Gap stability V2 + narrow fallback + hold direction) with 1710 preset",
       "launch": "run_lidar_auto.sh"
     }
   ],
