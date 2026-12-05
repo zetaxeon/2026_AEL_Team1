@@ -49,6 +49,11 @@ class CameraLaneFollower(Node):
         # lost_crawl_speed for lost_crawl_m metres (time x speed), then stop. Gives the LiDAR mode
         # switch time to see the duct walls instead of stopping just before them. No image -> stop at once.
         P('lost_crawl_m', 0.0); P('lost_crawl_speed', 0.3); P('lost_crawl_max_steer', 0.1)
+        # crawl only after the lane was tracked continuously this long (straight run into the duct entry).
+        # A short, shaky track (e.g. leaving the duct at an angle) means stop instead (12/5: crawled off the tape)
+        P('lost_crawl_min_track_s', 2.0)
+        # debug: save what the camera saw when it has no valid target (max 2 per s, 400 files). '' = off
+        P('debug_lost_dir', '')
         g = lambda n: self.get_parameter(n).value
         if not g('ost_path') or not g('ground_transform_path'):
             raise SystemExit('set ost_path and ground_transform_path')
@@ -71,6 +76,9 @@ class CameraLaneFollower(Node):
         self.crawl_m = max(0.0, float(g('lost_crawl_m'))); self.crawl_speed = max(0.0, min(float(g('lost_crawl_speed')), speed))
         self.last_steer = None; self.lost_since = None; self.crawling = False
         self.crawl_max_steer = abs(float(g('lost_crawl_max_steer')))
+        self.crawl_min_track = float(g('lost_crawl_min_track_s')); self.ok_run_start = None; self.last_ok_rx = None; self.crawl_allowed = False
+        self.dbg_dir = str(g('debug_lost_dir')); self.dbg_last = 0.0; self.dbg_n = 0
+        if self.dbg_dir: Path(self.dbg_dir).mkdir(parents=True, exist_ok=True)
         self.stats = dict(frames=0, ok=0, proc=[], e2e=[], radii={}, reasons={}, stops=0)
         self.get_logger().warn(f"publishing to {topic} (dry_run={g('dry_run')}), straight {speed:.2f} / corner {min(g('min_speed'), speed):.2f} m/s, max_steer {g('max_steer'):.2f} rad")
 
@@ -94,11 +102,17 @@ class CameraLaneFollower(Node):
         if o['ok']:
             self.publish(o['speed'], o['steer']); self.stopped = False
             self.last_steer = o['steer']; self.lost_since = None; self.crawling = False
+            if self.last_ok_rx is None or now - self.last_ok_rx > float(self.get_parameter('target_timeout_s').value):
+                self.ok_run_start = now
+            self.last_ok_rx = now
             st['ok'] += 1; st['radii'][o['r']] = st['radii'].get(o['r'], 0) + 1
             pt = PointStamped(); pt.header.stamp = msg.header.stamp; pt.header.frame_id = 'base_link'
             pt.point.x, pt.point.y = o['x'], o['y']; self.pub_target.publish(pt)
         else:
             st['reasons'][o['reason']] = st['reasons'].get(o['reason'], 0) + 1
+            if self.dbg_dir and now - self.dbg_last >= 0.5 and self.dbg_n < 400:
+                self.dbg_last = now; self.dbg_n += 1
+                cv2.imwrite(f"{self.dbg_dir}/lost_{now:.2f}.jpg", bgr, [cv2.IMWRITE_JPEG_QUALITY, 70])
         st['proc'].append((time.perf_counter() - t0) * 1e3)
         stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
         if stamp > 0: st['e2e'].append((self.now_s() - stamp) * 1e3)
@@ -111,7 +125,11 @@ class CameraLaneFollower(Node):
         if stale and not no_image and self.crawl_m > 0.0 and self.crawl_speed > 0.0 and self.last_steer is not None:
             if self.lost_since is None:
                 self.lost_since = now
-            if (now - self.lost_since) * self.crawl_speed < self.crawl_m:
+                tracked = (self.last_ok_rx - self.ok_run_start) if (self.last_ok_rx is not None and self.ok_run_start is not None) else 0.0
+                self.crawl_allowed = tracked >= self.crawl_min_track
+                if not self.crawl_allowed:
+                    self.get_logger().warn(f'lane lost after only {tracked:.1f} s of tracking: no crawl, stop')
+            if self.crawl_allowed and (now - self.lost_since) * self.crawl_speed < self.crawl_m:
                 self.publish(self.crawl_speed, max(-self.crawl_max_steer, min(self.crawl_max_steer, self.last_steer)))
                 if not self.crawling:
                     self.crawling = True
