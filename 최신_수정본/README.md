@@ -83,3 +83,8 @@ RMS는 V1보다 증가했으며 문제 구간 반전은 원본보다 줄어든 �
 
 원래 주행본의 저장 프로필과 설명은 출처 참고용으로 유지했다.
 그 부분 프로필만 적용해서 최신 안정화 동작 전체를 재현할 수는 없다.
+
+
+## Battery panel
+
+The tuning page now shows VESC voltage and an approximate 3S/5250mAh charge indicator. While the vehicle runtime is running it uses /sensors/core automatically; while stopped, the voltage-read button sends only COMM_GET_VALUES(4). Stale readings are marked and the current percent is hidden. The full reference is the user-confirmed VESC reading of 12.7V. This is a voltage index, not measured remaining capacity or a driving-time estimate. The battery-only UI feature was deployed to the existing Jetson site; the latest driving algorithm in this folder was not redeployed as part of this change.

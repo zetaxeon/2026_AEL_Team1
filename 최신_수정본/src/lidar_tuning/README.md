@@ -114,3 +114,12 @@ python3 preview_tools/check_tuning_ros.py
 이 검사는 가짜 scan/odom/joy와 gate를 만들고 `/tuning_test/*`로만 주행 출력을 받는다.
 묶음 적용·실제 출력 변화·잘못된 묶음 거절·고정 차량 치수 거절·RB/이동/오래된 odom 차단·복원·YAML 타입을 확인한다.
 하드웨어 조향/제동, Jetson 지연과 CPU 부하는 별도 실차 확인이 필요하다.
+
+
+## Battery display (2026-12-05)
+
+- GET /api/battery works without a running controller target. Live voltage comes from /sensors/core (VescStateStamped.state.voltage_input).
+- ROS readings expire after 2 seconds. The voltage and percent are hidden once stale, with the last reading shown separately.
+- POST /api/battery/read, with an empty JSON object, requests only VESC COMM_GET_VALUES (4) while the vehicle runtime and external VESC driver are idle. It shares the runtime start/stop lock. It never starts the controller or sends configuration/drive commands. Manual readings expire after 30 seconds.
+- Percent is a rough 3S voltage index: clip((V-10.5)/(12.7-10.5)*100). The 12.7V full reference was confirmed by the user. The 10.5V display endpoint is NOT a configured cutoff or permission to keep driving until that voltage. This is not calibrated SOC, coulomb counting or a remaining-runtime prediction.
+- VESC cutoff and vehicle control parameters are unchanged.

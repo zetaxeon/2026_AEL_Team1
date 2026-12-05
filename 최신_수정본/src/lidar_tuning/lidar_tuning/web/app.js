@@ -204,3 +204,25 @@ el('saveCornerLimit').addEventListener('click',async()=>{
   finally{cornerBusy=false;await pollCornerLimit();}
 });
 pollCornerLimit();setInterval(pollCornerLimit,1500);
+
+let batteryBusy=false,batteryPolling=false;
+function paintBattery(data) {
+  el('readBattery').disabled=batteryBusy||!data.can_read;
+  el('batteryVoltage').textContent=data.fresh&&Number.isFinite(data.voltage_v)?`${data.voltage_v.toFixed(1)} V`:'—';
+  el('batteryPercent').textContent=data.fresh&&Number.isFinite(data.estimated_percent)?`약 ${data.estimated_percent}%`:'—';
+  const age=Number.isFinite(data.age_s)?Math.round(data.age_s):null;
+  el('batteryStatus').textContent=data.fresh?(data.voltage_in_3s_range?(data.source==='idle_read'?`정지 상태에서 읽음 · ${age}초 전`:'VESC 실시간 수신 중'):'3S 기준 범위를 벗어났습니다. 배터리 종류를 확인해 주세요.'):(age===null?'전압 대기 · 주행 중 자동 갱신 / 정지 상태에서는 전압 확인':`전압 수신 끊김 · 마지막 ${data.voltage_v.toFixed(1)}V (${age}초 전)`);
+}
+async function pollBattery() {
+  if(batteryPolling||batteryBusy)return;batteryPolling=true;
+  try{paintBattery(await request('/api/battery'));}
+  catch(error){el('batteryVoltage').textContent='—';el('batteryPercent').textContent='—';el('batteryStatus').textContent='배터리 연결 상태를 확인하지 못했습니다.';el('readBattery').disabled=true;}
+  finally{batteryPolling=false;}
+}
+el('readBattery').addEventListener('click',async()=>{
+  if(batteryBusy)return;batteryBusy=true;el('readBattery').disabled=true;
+  try{paintBattery(await request('/api/battery/read',{}));}
+  catch(error){el('batteryStatus').textContent=error.message;message(error.message,true);}
+  finally{batteryBusy=false;await pollBattery();}
+});
+pollBattery();setInterval(pollBattery,1000);

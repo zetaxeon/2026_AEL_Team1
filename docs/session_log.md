@@ -378,3 +378,12 @@
 - 이번 정리는 GitHub 소스/문서 작업이다. Jetson 배포, 장치 실행, VESC 내부 설정 변경은 하지 않았다.
 
 정리 검증: 기존 통합의 순수 로직 141개, 보존 주행본 101개, 최신 수정본 136개 통과. 기존 통합의 PyYAML 의존 설정 테스트는 맥에 해당 의존성이 없어 실행하지 않았다. 설치·실차 빌드/주행은 하지 않았으며 출처 해시로 원본 보존을 확인했다. 상세: `docs/driving_organization_validation.json`.
+
+
+## 2026-12-05: battery display in tuning UI
+
+- Added voltage and approximate 3S/5250mAh charge display to the latest snapshot and the existing Jetson UI package.
+- Live source: /sensors/core; stopped runtime: explicit read-only COMM_GET_VALUES request. Battery reads are serialized with UI runtime start/stop, and rejected during hardware use.
+- Percent is a clamped linear voltage index between10.5V (display endpoint only) and12.7V (user-confirmed full VESC reading). No VESC cutoff/control settings were changed.
+- Stale ROS samples expire after2s; explicit idle reads expire after30s. The UI hides the current estimate when stale.
+- Latest snapshot:151 Python tests and JavaScript controls test passed. Existing Jetson UI package built; idle API and actual page button were verified. Vehicle runtime was not started by this task. Latest driving algorithm was not deployed by this battery-only change.

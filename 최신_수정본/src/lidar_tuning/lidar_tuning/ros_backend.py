@@ -3,6 +3,8 @@ import math
 import threading
 import time
 
+from .battery import BatteryTelemetry
+
 from .schema import fields_for, revision, validate, valid_field_value, values_match
 
 
@@ -44,6 +46,7 @@ class RosBackend:
         from rclpy.executors import SingleThreadedExecutor
         from nav_msgs.msg import Odometry
         from sensor_msgs.msg import Joy
+        from vesc_msgs.msg import VescStateStamped
         from rclpy.qos import qos_profile_sensor_data
 
         self.rclpy = rclpy
@@ -62,14 +65,22 @@ class RosBackend:
         self.clients = {}
         self.lock = threading.RLock()
         self.motion_lock = threading.Lock()
+        self.battery = BatteryTelemetry()
         self.odom = (0., -math.inf)
         self.joy = ([], -math.inf)
         self.node.create_subscription(Odometry, odom_topic, self._odom, qos_profile_sensor_data)
         self.node.create_subscription(Joy, joy_topic, self._joy, qos_profile_sensor_data)
+        self.node.create_subscription(VescStateStamped, '/sensors/core', self._battery, qos_profile_sensor_data)
         self.executor = SingleThreadedExecutor()
         self.executor.add_node(self.node)
         self.thread = threading.Thread(target=self.executor.spin, daemon=True)
         self.thread.start()
+
+    def _battery(self, msg):
+        self.battery.update(msg.state.voltage_input)
+
+    def battery_state(self):
+        return self.battery.state()
 
     def _odom(self, msg):
         with self.motion_lock:

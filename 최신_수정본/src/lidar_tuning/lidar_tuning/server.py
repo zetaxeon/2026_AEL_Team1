@@ -8,6 +8,7 @@ import threading
 from urllib.parse import parse_qs, urlsplit
 
 from .backend import DemoBackend, ProfileStore
+from .battery import BatteryTelemetry, read_idle_voltage
 from .schema import fields_for
 
 
@@ -18,6 +19,27 @@ class Console:
         self.store = ProfileStore(directory)
         self.undo = {}
         self.lock = threading.RLock()
+
+    def battery_state(self):
+        method = getattr(self.backend, 'battery_state', None)
+        result = method() if method else BatteryTelemetry().state()
+        result['can_read'] = not self.backend.demo and self.runtime is not None
+        return result
+
+    def read_battery(self):
+        if self.backend.demo or self.runtime is None:
+            raise ValueError('실제 젯슨 연결에서 전압을 읽을 수 있습니다.')
+        # The runtime start/stop path takes this same lock. A serial read is
+        # never started while our runtime is running, starting or stopping.
+        with self.runtime.lock:
+            state = self.battery_state()
+            if state['fresh'] and state['source'] == 'ros':
+                return state
+            if self.runtime.pending or self.runtime._running() or self.runtime._hardware_busy():
+                raise ValueError('주행기가 장치를 사용 중입니다. 실시간 전압 메시지를 기다려 주세요.')
+            voltage = read_idle_voltage()
+            self.backend.battery.update(voltage, source='idle_read')
+            return self.battery_state()
 
     def state(self, node):
         state = self.backend.state(node)
@@ -95,7 +117,9 @@ def make_server(console, port=8765):
                 self.send(200, (web / filename).read_bytes(), mime)
                 return
             try:
-                if url.path == '/api/corner-limit':
+                if url.path == '/api/battery':
+                    self.send(200, console.battery_state())
+                elif url.path == '/api/corner-limit':
                     self.send(200, console.runtime.corner_limit_state() if console.runtime else dict(can_save=False, reason='시험용 주행기 연결이 필요합니다.'))
                 elif url.path == '/api/runtime':
                     self.send(200, console.runtime.state() if console.runtime else dict(enabled=False))
@@ -127,6 +151,11 @@ def make_server(console, port=8765):
                                      parse_constant=lambda _: (_ for _ in ()).throw(ValueError('유한한 숫자가 필요합니다.')))
                 if not isinstance(payload, dict):
                     raise ValueError('잘못된 요청 형식입니다.')
+                if self.path == '/api/battery/read':
+                    if payload:
+                        raise ValueError('No extra arguments are accepted for a voltage read.')
+                    self.send(200, console.read_battery())
+                    return
                 if self.path == '/api/corner-limit':
                     if console.runtime is None:
                         raise ValueError('시험용 주행기 연결이 필요합니다.')

@@ -17,6 +17,11 @@
     <div><h2>코너 한계속도 · 수동 / 자율 공통</h2><p id="cornerLimitStatus" role="status">설정 확인 중</p><small id="cornerLimitHint">주행기를 끄고 저장하세요. 다음 실행부터 적용됩니다.</small></div>
     <div class="runtime-actions"><label for="cornerLimitValue">m/s</label><input id="cornerLimitValue" type="number" min="0.1" max="5" step="0.01" class="corner-limit-input" disabled><button id="saveCornerLimit" class="secondary" disabled>다음 주행에 저장</button></div>
   </section>
+  <section class="battery-panel" aria-label="배터리 상태">
+    <div><h2>배터리 <small>전압 기반 추정 · 3S / 5250mAh</small></h2><p id="batteryStatus" role="status">연결 확인 중</p></div>
+    <div class="battery-readings"><div><span>배터리 전압</span><strong id="batteryVoltage">—</strong></div><div><span>대략적인 잔량</span><strong id="batteryPercent">—</strong></div><button id="readBattery" class="secondary" disabled>전압 확인</button></div>
+    <p class="battery-hint">완충 때 관측한 12.7V 기준의 참고값입니다. 부하에 따라 달라지며 실제 잔량·남은 주행 시간을 보장하지 않습니다.</p>
+  </section>
   <div id="notice" class="notice" role="status"></div>
   <section class="limit-strip" aria-label="속도 상한"><div><span>주행기 최고속도</span><strong id="controllerCap">—</strong></div><div><span>공통 최종 상한</span><strong id="gateCap">—</strong></div><div><span>두 상한 중 적용되는 값</span><strong id="effectiveCap">—</strong></div><p>공통 속도 제한과 최고속도 중 낮은 값이 적용됩니다.</p></section>
   <section id="controls" aria-label="주행 파라미터"></section>
