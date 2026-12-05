@@ -1,0 +1,23 @@
+{
+  "restored_at": "2026-12-04T14:10:37.372495+00:00",
+  "profile": "/home/hyu/codex_corner_ws_20261204/profiles/ros/1204_2305_개야무짐.yaml",
+  "values": {
+    "max_speed": 4.0,
+    "min_speed": 1.0,
+    "pp_lookahead_max": 1.3,
+    "max_steering_angle_deg": 20.0,
+    "max_steer_rate_deg": 110.0,
+    "front_slowdown_distance": 1.2,
+    "front_block_dist": 2.0,
+    "half_width": 0.19,
+    "gap_threshold": 1.6,
+    "side_slow_dist": 0.25,
+    "max_fill_gap": 5,
+    "max_bridge": 30,
+    "gate_max_speed": 3.5
+  },
+  "corner_speed": 1.5,
+  "backup": "/home/hyu/codex_corner_ws_20261204/validation/before_restore_2305_20261204T141037Z",
+  "vehicle_started": false,
+  "VESC_internal_settings_changed": false
+}
