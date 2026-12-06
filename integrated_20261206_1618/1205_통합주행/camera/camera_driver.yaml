@@ -1,0 +1,17 @@
+/flir_camera:
+  ros__parameters:
+    chunk_enable_exposure_time: true
+    chunk_enable_gain: true
+    chunk_enable_timestamp: true
+    chunk_mode_active: true
+    chunk_selector_exposure_time: ExposureTime
+    chunk_selector_gain: Gain
+    chunk_selector_timestamp: Timestamp
+    exposure_auto: Continuous
+    frame_rate: 40.0
+    frame_rate_enable: true
+    gain_auto: Continuous
+    parameter_file: /opt/ros/humble/share/spinnaker_camera_driver/config/blackfly_s.yaml
+    pixel_format: BayerRG8
+    serial_number: '25320910'
+    trigger_mode: 'Off'

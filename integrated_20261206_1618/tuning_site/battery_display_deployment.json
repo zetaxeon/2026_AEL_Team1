@@ -1,0 +1,14 @@
+{
+  "feature": "battery voltage and rough 3S charge display",
+  "site_root": "/home/hyu/codex_1205_tuning_site_20261205",
+  "tests_passed": 45,
+  "subtests_passed": 17,
+  "read_only_request": 4,
+  "vehicle_started": false,
+  "code_version_registry_unchanged": true,
+  "selected_code_version_unchanged": true,
+  "full_reference_v": 12.7,
+  "model": "linear voltage indicator, not calibrated SOC",
+  "prior_source_backup": "backups/before_battery_20261205.tgz",
+  "github_source_commit": "7942e3a"
+}
