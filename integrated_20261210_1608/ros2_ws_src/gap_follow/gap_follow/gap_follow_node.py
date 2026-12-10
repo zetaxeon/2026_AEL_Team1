@@ -51,6 +51,7 @@ class GapFollow(Node):
         self.add_on_set_parameters_callback(self._on_set_params)
 
         self.prev_steer = 0.0
+        self.prev_alpha = None
         self.prev_speed = 0.0
         self.odom_speed = 0.0
         self.odom_seen = False
@@ -109,7 +110,9 @@ class GapFollow(Node):
         c = self.cfg
         steer, speed, dbg = compute_drive(
             scan.ranges, scan.angle_min, scan.angle_increment, c,
-            range_min=scan.range_min, range_max=scan.range_max)
+            range_min=scan.range_min, range_max=scan.range_max,
+            prev_alpha=self.prev_alpha)
+        self.prev_alpha = dbg.get('alpha') if dbg.get('ok') else None
         if not dbg['ok']:
             self.n_stop += 1
 

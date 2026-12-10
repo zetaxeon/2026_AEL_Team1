@@ -501,12 +501,21 @@ def find_gaps(sel, angle_increment, gap_threshold):
     return starts, ends, widths
 
 
-def select_gap(starts, ends, widths, min_gap_width):
-    """실제 폭 ≥ min_gap_width 인 후보 중 가장 넓은 틈 (start, end). 없으면 None."""
+def select_gap(starts, ends, widths, min_gap_width, sel_angles=None,
+               prev_alpha=None, hyst_bonus=0.22, hyst_ang_rad=0.45):
+    """실제 폭 ≥ min_gap_width 인 후보 중 가장 넓은 틈 (start, end). 없으면 None.
+    장애물로 좌우 틈이 2개 이상 갈라졌을 때 prev_alpha(직전 목표 각도)와 같은 쪽(±25°)에
+    폭 +22% 히스테리시스 보너스를 주어 장애물 앞 좌우 고민(진동)을 방지한다."""
     ok = np.flatnonzero(widths >= min_gap_width)
     if ok.size == 0:
         return None
-    j = ok[int(np.argmax(widths[ok]))]
+    scores = widths[ok].astype(float).copy()
+    if ok.size > 1 and prev_alpha is not None and sel_angles is not None:
+        for idx_pos, k in enumerate(ok):
+            mid_ang = 0.5 * (float(sel_angles[starts[k]]) + float(sel_angles[ends[k] - 1]))
+            if abs(mid_ang - float(prev_alpha)) <= hyst_ang_rad:
+                scores[idx_pos] *= (1.0 + hyst_bonus)
+    j = ok[int(np.argmax(scores))]
     return int(starts[j]), int(ends[j])
 
 
@@ -587,7 +596,7 @@ def choose_target(g0, g1, sel, mode, sel_angles=None, pts_xy=None, lookahead=1.5
 
 # ───────────────────────── improved 한 주기 ─────────────────────────
 
-def compute_drive_improved(ranges, angle_min, angle_increment, cfg, range_max=np.inf):
+def compute_drive_improved(ranges, angle_min, angle_increment, cfg, range_max=np.inf, prev_alpha=None):
     ranges = np.asarray(ranges, dtype=float)
     n = ranges.size
     dbg = {'valid_ratio': 1.0, 'ok': False, 'fallback': False}
@@ -650,7 +659,7 @@ def compute_drive_improved(ranges, angle_min, angle_increment, cfg, range_max=np
     sel_gap, blocked = front_block(sel, sel_ang, front, cfg, pre, ang)
     dbg['front_block'] = blocked
     starts, ends, widths = find_gaps(sel_gap, inc, thr)
-    gap = select_gap(starts, ends, widths, cfg.min_gap_width)
+    gap = select_gap(starts, ends, widths, cfg.min_gap_width, sel_angles=sel_ang, prev_alpha=prev_alpha)
     if gap is None:
         # 틈 후보가 없으면 디버그를 위해 가장 먼 방향을 기록한다.
         best = find_best_point(0, sel.size, sel, center_ties=True)
@@ -695,7 +704,7 @@ def compute_drive_improved(ranges, angle_min, angle_increment, cfg, range_max=np
 
 
 def compute_drive(ranges, angle_min, angle_increment, cfg,
-                  range_min=0.0, range_max=np.inf):
+                  range_min=0.0, range_max=np.inf, prev_alpha=None):
     """LaserScan 한 장 → (조향각[rad], 속도[m/s], debug dict). 조향 변화량 제한은 노드에서.
 
     range_min 은 받기만 함(실차 드라이버 range_min=0.15 와 min_valid_range 가 같음).
@@ -704,6 +713,6 @@ def compute_drive(ranges, angle_min, angle_increment, cfg,
         return 0.0, 0.0, {'valid_ratio': 0.0, 'ok': False}
     if cfg.algorithm == 'baseline':
         return compute_drive_baseline(ranges, angle_min, angle_increment, cfg)
-    return compute_drive_improved(ranges, angle_min, angle_increment, cfg, range_max)
+    return compute_drive_improved(ranges, angle_min, angle_increment, cfg, range_max, prev_alpha=prev_alpha)
 
 
