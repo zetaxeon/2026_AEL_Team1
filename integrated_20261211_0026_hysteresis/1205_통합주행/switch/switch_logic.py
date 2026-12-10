@@ -191,19 +191,17 @@ class ScoreSwitcher:
             v_score = max(0.0, v_score - 55.0)
 
         # 2) 라이다 통로 점수 (0 ~ 100)
-        # 양쪽 모두 정측면/전방대각선 중 가까운 벽이 1.6m 이내일 때만 덕트 깔때기 진입으로 인정
-        # (한쪽이 1.6m+ 트인 비전 구간에서의 1초 튐 차단 + CCW 입구 조기 전환 동시 해결)
-        left_near = min(left_dist, fwd_l) if has_fwd else left_dist
-        right_near = min(right_dist, fwd_r) if has_fwd else right_dist
-        funnel_near = (max(left_near, right_near) < 1.6)
+        # VISION -> LIDAR는 반드시 정측면 양쪽 벽 모두 < 1.3m(덕트 통로 안)일 때만 허용!
+        # (한쪽이 7~10m 로비로 뚫린 상태에서 넘기면 라이다가 바깥 로비로 ±20° 꺾어 덕트 끝에 충돌함)
+        both_walls_in = (mx < 1.3)
         l_score = 0.0
         if lidar_cmd_fresh:
             if in_duct:
                 l_score = 95.0      # 덕트 내부 확실
-            elif (self.mode == LIDAR or funnel_near) and (mn < self.one_wall_dist or fwd_mn < self.one_wall_dist):
-                l_score = 45.0      # 양쪽 모두 1.6m 이내 덕트 입구 깔때기 진입 시 라이다 승계
+            elif (self.mode == LIDAR or both_walls_in) and (mn < self.one_wall_dist or fwd_mn < self.one_wall_dist):
+                l_score = 45.0      # 양쪽 옆벽 모두 1.3m 이내 통로 진입 시 라이다 승계
             else:
-                l_score = 0.0       # 한쪽이라도 트인 바닥에서는 라이다 0점 (비전 1초 튐 방지)
+                l_score = 0.0       # 한쪽이라도 트인 바닥/로비에서는 라이다 0점 (로비 꺾임 & 1초 튐 원천 차단)
         return round(v_score, 1), round(l_score, 1)
 
     def update(self, now_s, left_dist, right_dist, cam_status=None, cam_fresh=False,
@@ -252,11 +250,9 @@ class ScoreSwitcher:
             self.last_hold_s = 0.0
             return self.mode
 
-        # CCW 덕트 입구 조기 전환: 카메라 LOST + 양쪽 모두 1.6m 이내 + 한쪽 0.8m 이내 근접 시 0.2초 대기 없이 즉시 LIDAR
-        left_near = min(left_dist, fwd_l) if has_fwd else left_dist
-        right_near = min(right_dist, fwd_r) if has_fwd else right_dist
-        if (self.mode == VISION and lidar_cmd_fresh and v_score <= 10.0
-                and max(left_near, right_near) < 1.6 and min(left_near, right_near) < 0.8):
+        # 덕트 내부 진입 확정 (양쪽 옆벽 모두 < 1.3m):
+        # 바깥 7~10m 로비가 완전히 가려졌으므로 0.2초 대기 없이 즉시 LIDAR 전환!
+        if self.mode == VISION and lidar_cmd_fresh and max(left_dist, right_dist) < 1.3 and (v_score <= 10.0 or max(left_dist, right_dist) < 1.15):
             self.mode = LIDAR
             self._last_switch_t = now_s
             self._challenger = None

@@ -14,7 +14,18 @@
     <button type="button" id="tabBtnChecklist" class="page-tab" role="tab" aria-selected="false" aria-controls="tabPanelChecklist" data-tab="checklist">실차 검증 체크리스트 <span id="checklistTabBadge" class="tab-badge">0/5</span></button>
   </nav>
   <div id="tabPanelTuning" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnTuning">
-  <section id="cameraSpeedPanel" class="runtime-panel" aria-label="카메라 구간 속도 튜닝">
+      <section class="panel" id="gap-driver-card" style="margin-top:12px;">
+      <div class="panel-head">
+        <h2>라이다 주행기 전환 (실시간)</h2>
+        <span id="gap-driver-status" class="chip">확인 중...</span>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">
+        <button id="btn-driver-original" type="button" class="btn">개야무짐 원본 (히스테리시스 OFF)</button>
+        <button id="btn-driver-hysteresis" type="button" class="btn primary">히스테리시스 주행기 (ON · +22%)</button>
+      </div>
+      <p style="margin:8px 0 0;font-size:12px;opacity:0.75;">재시작 없이 즉시 전환됩니다. 원본 = 20바퀴 완주 로직(gap_hyst_bonus=0.0), 히스테리시스 = 장애물 좌우 고민 방지(0.22).</p>
+    </section>
+<section id="cameraSpeedPanel" class="runtime-panel" aria-label="카메라 구간 속도 튜닝">
     <div>
       <h2>카메라 구간 속도 (실시간)</h2>
       <p id="camSpeedStatus">현재값 불러오는 중...</p>

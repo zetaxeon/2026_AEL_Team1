@@ -66,3 +66,38 @@ def write_camera_speed(payload: dict) -> dict:
         live_msg = f'YAML 저장 완료 (실시간 반영 실패: {exc})'
 
     return {'ok': True, 'values': new_vals, 'live_applied': live_ok, 'message': live_msg}
+
+
+_GAP_DRIVER_STATE = {"mode": "hysteresis", "gap_hyst_bonus": 0.22}
+
+def read_gap_driver():
+    import subprocess
+    try:
+        cmd = "source /opt/ros/humble/setup.bash && source ~/f1tenth_ws/install/setup.bash && export ROS_DOMAIN_ID=93 ROS_LOCALHOST_ONLY=1 && ros2 param get /corner_trial/gap_follow gap_hyst_bonus"
+        p = subprocess.run(["bash", "-lc", cmd], capture_output=True, text=True, timeout=3.0)
+        if p.returncode == 0 and "Double value is:" in p.stdout:
+            val = float(p.stdout.split("Double value is:")[1].strip())
+            mode = "hysteresis" if val > 0.001 else "original"
+            _GAP_DRIVER_STATE.update(mode=mode, gap_hyst_bonus=val)
+    except Exception:
+        pass
+    return {"ok": True, **_GAP_DRIVER_STATE}
+
+def write_gap_driver(payload):
+    import subprocess
+    mode = str((payload or {}).get("mode", "hysteresis")).strip().lower()
+    if mode not in ("original", "hysteresis"):
+        raise ValueError("mode must be original or hysteresis")
+    val = 0.0 if mode == "original" else 0.22
+    _GAP_DRIVER_STATE.update(mode=mode, gap_hyst_bonus=val)
+    live_ok = False
+    err = ""
+    try:
+        cmd = f"source /opt/ros/humble/setup.bash && source ~/f1tenth_ws/install/setup.bash && export ROS_DOMAIN_ID=93 ROS_LOCALHOST_ONLY=1 && ros2 param set /corner_trial/gap_follow gap_hyst_bonus {val}"
+        p = subprocess.run(["bash", "-lc", cmd], capture_output=True, text=True, timeout=4.0)
+        live_ok = (p.returncode == 0)
+        if not live_ok:
+            err = (p.stderr or p.stdout or "").strip()[:160]
+    except Exception as e:
+        err = str(e)
+    return {"ok": True, "mode": mode, "gap_hyst_bonus": val, "live_applied": live_ok, "error": err}

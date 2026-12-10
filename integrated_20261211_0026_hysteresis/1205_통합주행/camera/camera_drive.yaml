@@ -11,7 +11,7 @@ camera_lane_follower:
     min_speed: 1.10                 # [m/s] 커브
     steer_offset_deg: 1.0           # [deg] 양수 = 왼쪽(+1.0° 우편향 보정)
     max_steer: 0.34                # [rad]
-    accel: 0.30                     # [m/s^2]
+    accel: 0.40                     # [m/s^2]
     decel: 4.00                     # [m/s^2]
     wheelbase: 0.335
     image_timeout_s: 0.3           # 사진이 이만큼 안 오면 정지

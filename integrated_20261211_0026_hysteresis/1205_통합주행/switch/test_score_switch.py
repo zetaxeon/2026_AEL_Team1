@@ -15,11 +15,8 @@ class ScoreSwitcherTests(unittest.TestCase):
 
     def test_entrance_switches_to_lidar_after_02s_not_before(self):
         sw = ScoreSwitcher(initial=VISION, hold_s=0.2, margin=10.0)
-        # Camera loses tape at funnel entrance (both sides < 1.6m, e.g. L=1.4m, R=0.9m) -> V=10, L=45 -> LIDAR after 0.2s
-        self.assertEqual(sw.update(0.00, 1.4, 0.9, cam_status="lost", cam_fresh=True, vision_cmd_fresh=True, vision_cmd_speed=0.0, lidar_cmd_fresh=True), VISION)
-        self.assertEqual(sw.update(0.10, 1.4, 0.9, cam_status="lost", cam_fresh=True, vision_cmd_fresh=True, vision_cmd_speed=0.0, lidar_cmd_fresh=True), VISION)
-        self.assertEqual(sw.update(0.19, 1.4, 0.9, cam_status="lost", cam_fresh=True, vision_cmd_fresh=True, vision_cmd_speed=0.0, lidar_cmd_fresh=True), VISION)
-        self.assertEqual(sw.update(0.21, 1.4, 0.9, cam_status="lost", cam_fresh=True, vision_cmd_fresh=True, vision_cmd_speed=0.0, lidar_cmd_fresh=True), LIDAR)
+        # Once inside both side walls (<1.3m) with cam lost -> immediate LIDAR handover
+        self.assertEqual(sw.update(0.00, 1.25, 1.25, cam_status="lost", cam_fresh=True, vision_cmd_fresh=True, vision_cmd_speed=0.0, lidar_cmd_fresh=True), LIDAR)
 
     def test_duct_interior_ignores_camera_yellow_flash(self):
         sw = ScoreSwitcher(initial=LIDAR, hold_s=0.2, margin=10.0)
@@ -179,16 +176,14 @@ def test_lidar_exit_glitch_hands_over_to_vision_only_when_front_clear():
 
 def test_duct_entrance_fwd_wall_gives_lidar_45_for_seamless_handover():
     sw = ScoreSwitcher(initial=VISION, hold_s=0.2, margin=10.0)
-    # Approaching duct funnel: rear side walls still open (L90=2.5, R90=4.5),
-    # but forward-diagonal sees funnel wall (fwd_left=0.95, fwd_right=1.10) -> l_score=45
+    # Outside duct mouth (L90=2.5, R90=4.5 open lobby): l_score MUST be 0.0 so LiDAR never turns into lobby!
     v_sc, l_sc = sw.compute_scores(
         left_dist=2.5, right_dist=4.5,
         cam_status='lost', cam_fresh=True, cam_ok_dur=0.0,
         vision_cmd_fresh=True, vision_cmd_speed=0.0,
         lidar_cmd_fresh=True, fwd_left_dist=0.95, fwd_right_dist=1.10,
     )
-    assert l_sc == 45.0
-    assert l_sc >= v_sc + 10.0
+    assert l_sc == 0.0
 
 
 def test_ok_both_switches_when_nose_clears_2m_even_with_pillar():
@@ -252,11 +247,47 @@ def test_l12_open_vision_flicker_blocked():
 
 def test_ccw_duct_entrance_immediate_handover():
     sw = ScoreSwitcher(initial=VISION, hold_s=0.2, margin=10.0)
-    m = sw.update(
+    # One side 7.72m open lobby -> MUST NOT hand over to LIDAR (avoid ±20 deg lobby pull)
+    m_out = sw.update(
         10.0, left_dist=7.72, right_dist=0.69,
         cam_status='lost', cam_fresh=False, cam_ok_dur=0.0,
         vision_cmd_fresh=True, vision_cmd_speed=0.0,
         lidar_cmd_fresh=True, fwd_left_dist=0.44, fwd_right_dist=0.69,
         front_dist=2.0,
     )
+    assert m_out == VISION
+    # Once both side walls < 1.3m (inside duct mouth) -> immediate LIDAR
+    m = sw.update(
+        10.1, left_dist=0.85, right_dist=0.69,
+        cam_status='lost', cam_fresh=False, cam_ok_dur=0.0,
+        vision_cmd_fresh=True, vision_cmd_speed=0.0,
+        lidar_cmd_fresh=True, fwd_left_dist=0.44, fwd_right_dist=0.69,
+        front_dist=2.0,
+    )
     assert m == LIDAR
+
+
+def test_ccw_funnel_both_fwd_under_1_1_switches_even_with_cam_ok():
+    sw = ScoreSwitcher(initial=VISION, hold_s=0.2, margin=10.0)
+    # Inside both side walls (< 1.15m) -> immediate LIDAR even if cam still sees tape
+    m = sw.update(
+        10.0, left_dist=1.05, right_dist=0.81,
+        cam_status='ok_right', cam_fresh=True, cam_ok_dur=0.6,
+        vision_cmd_fresh=True, vision_cmd_speed=1.2,
+        lidar_cmd_fresh=True, fwd_left_dist=0.76, fwd_right_dist=0.81,
+        front_dist=1.03,
+    )
+    assert m == LIDAR
+
+
+def test_cw_outside_duct_mouth_stays_vision():
+    sw = ScoreSwitcher(initial=VISION, hold_s=0.2, margin=10.0)
+    # CW 23:41:53.66: still outside mouth (L=2.11, R=4.00, fwdL=0.95, fwdR=1.07) -> MUST stay VISION!
+    m = sw.update(
+        10.0, left_dist=2.11, right_dist=4.00,
+        cam_status='ok_left', cam_fresh=True, cam_ok_dur=0.6,
+        vision_cmd_fresh=True, vision_cmd_speed=1.2,
+        lidar_cmd_fresh=True, fwd_left_dist=0.95, fwd_right_dist=1.07,
+        front_dist=0.96,
+    )
+    assert m == VISION

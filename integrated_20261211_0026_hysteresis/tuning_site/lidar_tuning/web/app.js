@@ -484,3 +484,44 @@ try{
 
   loadCamSpeed();
 })();
+
+
+(function initGapDriverToggle() {
+  const bOrig = document.getElementById('btn-driver-original');
+  const bHyst = document.getElementById('btn-driver-hysteresis');
+  const st = document.getElementById('gap-driver-status');
+  if (!bOrig || !bHyst) return;
+  function render(mode, live) {
+    const isH = (mode === 'hysteresis');
+    bOrig.classList.toggle('primary', !isH);
+    bHyst.classList.toggle('primary', isH);
+    if (st) st.textContent = (isH ? '히스테리시스 ON (0.22)' : '개야무짐 원본 (OFF)') + (live === false ? ' · 대기' : '');
+  }
+  async function load() {
+    try {
+      const r = await fetch('/api/gap-driver');
+      const d = await r.json();
+      if (d && d.mode) render(d.mode, true);
+    } catch (e) {}
+  }
+  async function setMode(mode) {
+    bOrig.disabled = bHyst.disabled = true;
+    if (st) st.textContent = '전환 중...';
+    try {
+      const r = await fetch('/api/gap-driver', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode }),
+      });
+      const d = await r.json();
+      render(d.mode || mode, d.live_applied);
+    } catch (e) {
+      if (st) st.textContent = '전환 오류';
+    } finally {
+      bOrig.disabled = bHyst.disabled = false;
+    }
+  }
+  bOrig.addEventListener('click', () => setMode('original'));
+  bHyst.addEventListener('click', () => setMode('hysteresis'));
+  load();
+})();

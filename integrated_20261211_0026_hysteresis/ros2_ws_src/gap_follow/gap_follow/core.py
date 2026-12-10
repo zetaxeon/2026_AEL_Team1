@@ -93,6 +93,7 @@ class GapFollowConfig:
     gap_threshold_ratio: float = 0.5     # relative: 틈 기준 = select 범위 최대 거리 × 이 값
     gap_threshold_min: float = 1.0       # [m] relative 하한 (옆 벽 0.5 m 는 늘 제외되게)
     min_gap_width: float = 0.31          # [m] 실제 폭 = 각도 폭 × 틈 안 최소 거리. 미만이면 후보 제외
+    gap_hyst_bonus: float = 0.22         # 0.0 = 개야무짐 원본 (히스테리시스 OFF), 0.22 = 히스테리시스 ON
     target_mode: str = 'center'          # furthest | center | balanced
     balance_lookahead: float = 1.5       # [m] balanced: 목표 방향 앞 이 거리 안의 점으로 좌우 여유 비교
     # 정면이 막혔을 때만 정면 벽 점을 틈에서 뺌 (12/3 실차 코너: 1 m 너머 정면 벽이 틈에 들어가 늦게 꺾음)
@@ -510,7 +511,7 @@ def select_gap(starts, ends, widths, min_gap_width, sel_angles=None,
     if ok.size == 0:
         return None
     scores = widths[ok].astype(float).copy()
-    if ok.size > 1 and prev_alpha is not None and sel_angles is not None:
+    if ok.size > 1 and hyst_bonus > 0.0 and prev_alpha is not None and sel_angles is not None:
         for idx_pos, k in enumerate(ok):
             mid_ang = 0.5 * (float(sel_angles[starts[k]]) + float(sel_angles[ends[k] - 1]))
             if abs(mid_ang - float(prev_alpha)) <= hyst_ang_rad:
@@ -659,7 +660,7 @@ def compute_drive_improved(ranges, angle_min, angle_increment, cfg, range_max=np
     sel_gap, blocked = front_block(sel, sel_ang, front, cfg, pre, ang)
     dbg['front_block'] = blocked
     starts, ends, widths = find_gaps(sel_gap, inc, thr)
-    gap = select_gap(starts, ends, widths, cfg.min_gap_width, sel_angles=sel_ang, prev_alpha=prev_alpha)
+    gap = select_gap(starts, ends, widths, cfg.min_gap_width, sel_angles=sel_ang, prev_alpha=prev_alpha, hyst_bonus=cfg.gap_hyst_bonus)
     if gap is None:
         # 틈 후보가 없으면 디버그를 위해 가장 먼 방향을 기록한다.
         best = find_best_point(0, sel.size, sel, center_ties=True)

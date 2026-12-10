@@ -101,6 +101,8 @@ class ModeManager(Node):
         self.blend_from_steer = 0.0
         self.blend_since = None
         self.last_out_steer = 0.0
+        self.last_fwd_left = 99.0
+        self.last_fwd_right = 99.0
         self.last_front_dist = 0.0
         self.lidar_zero_since = None
         self.last_lidar_moving_cmd = None
@@ -133,10 +135,12 @@ class ModeManager(Node):
         kw = dict(range_min=scan.range_min, range_max=scan.range_max, fov_half_deg=self.fov_half)
         left = sector_min(*args, self.left_deg, self.half_w, **kw)
         right = sector_min(*args, self.right_deg, self.half_w, **kw)
-        fwd_left = sector_min(*args, 55.0, 12.0, **kw)
-        fwd_right = sector_min(*args, -55.0, 12.0, **kw)
+        fwd_left = sector_min(*args, 45.0, 22.0, **kw)
+        fwd_right = sector_min(*args, -45.0, 22.0, **kw)
         front = sector_min(*args, 0.0, 15.0, **kw)
         self.last_front_dist = front
+        self.last_fwd_left = fwd_left
+        self.last_fwd_right = fwd_right
         if self.use_score_switch:
             now = self.get_clock().now().nanoseconds * 1e-9
             cam_fresh = self.cam_status_t is not None and (now - self.cam_status_t) < 0.5
@@ -166,7 +170,7 @@ class ModeManager(Node):
                 'fwd_right': round(fwd_right, 2) if fwd_right < 99 else 99.0,
             })))
             if mode != prev:
-                if prev == VISION and mode == LIDAR:
+                if False and prev == VISION and mode == LIDAR:
                     self.blend_from_steer = self.last_out_steer
                     self.blend_since = now
                 else:
@@ -273,13 +277,26 @@ class ModeManager(Node):
             out = AckermannDriveStamped()  # speed 0, steer 0 → 정지
         if self.use_score_switch:
             now = self.get_clock().now().nanoseconds * 1e-9
-            # 현재 모드가 0속도(멈춤)이고 상대 모드가 살아있으면 전환 대기 0.2초 동안 멈칫 방지
-            if mode == VISION and (not fresh or out.drive.speed <= 0.01):
+            # 덕트 입구 깔때기 진입(fwdL<1.0 & fwdR<1.0) 또는 카메라 놓침 시:
+            # 양쪽 옆벽 < 1.3m 들어가기 전에는 라이다가 바깥 7~10m 로비로 ±20° 꺾으므로
+            # 조향각 0.0° 직진(1.15 m/s)으로 0.3초 밀어 넣어 양쪽 벽 안으로 안전 진입!
+            cam_lost_now = (mode == VISION and (not fresh or out.drive.speed <= 0.01 or self.cam_status == 'lost'))
+            in_funnel_mouth = (mode == VISION and self.last_fwd_left < 1.0 and self.last_fwd_right < 1.0)
+            if cam_lost_now or in_funnel_mouth:
                 other = LIDAR
                 ost = self.last_stamp[other]
                 ofresh = ost is not None and (self.get_clock().now() - ost).nanoseconds * 1e-9 < self.cmd_timeout
                 if ofresh and self.score_switcher.last_scores.get(other, 0.0) > 0.0 and self.last_cmd[other] is not None and self.last_cmd[other].drive.speed > 0.01:
                     out = self.last_cmd[other]
+                else:
+                    zero_st = AckermannDriveStamped()
+                    zero_st.drive.steering_angle = 0.0
+                    if in_funnel_mouth or min(self.last_fwd_left, self.last_fwd_right) < 1.3:
+                        zero_st.drive.speed = 1.15  # 덕트 입구 직진 진입 (진입/라이다 속도와 일치)
+                    else:
+                        zero_st.drive.speed = 0.0   # 트인 바닥에서 둘 다 놓침 -> 조향 0° 정지
+                    out = zero_st
+                    self.blend_since = None
             elif mode == LIDAR and fresh and out.drive.speed <= 0.01 and self.last_front_dist > 0.6:
                 # 전방이 뚫려 있는데(front > 0.6m) LIDAR가 1~2프레임(0.15s 미만) 순간 0.00을 내는 글리치로
                 # VESC cmd_erpm이 0 리셋되어 멈추는 것 방지 (0.15s 이상 지속되거나 front <= 0.6m면 정상 정지)

@@ -154,6 +154,8 @@ def make_server(console, port=8765):
             try:
                 if url.path == '/api/camera-speed':
                     self.send(200, camera_speed.read_camera_speed()); return
+                if url.path == '/api/gap-driver':
+                    self.send(200, camera_speed.read_gap_driver()); return
                 if url.path == '/api/checklist':
                     self.send(200, console.checklist_state())
                 elif url.path == '/api/battery':
@@ -193,6 +195,8 @@ def make_server(console, port=8765):
                     raise ValueError('잘못된 요청 형식입니다.')
                 if self.path == '/api/camera-speed':
                     self.send(200, camera_speed.write_camera_speed(payload)); return
+                if self.path == '/api/gap-driver':
+                    self.send(200, camera_speed.write_gap_driver(payload)); return
                 if self.path == '/api/checklist':
                     self.send(200, console.update_checklist(payload))
                     return
