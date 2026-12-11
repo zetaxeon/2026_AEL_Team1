@@ -1,0 +1,59 @@
+# 카메라 ↔ 라이다 전환 (mode_manager). 값은 팀 레포 params.yaml 의 mode_manager 와 같음.
+# 양쪽 벽이 wall_dist_thresh 안에 enter_count 스캔 연속 → LIDAR, 벽 없음 exit_count 스캔 연속 → VISION
+mode_manager:
+  ros__parameters:
+    initial_mode: "VISION"
+    wall_dist_thresh: 0.8          # [m] 덕트 입구 폭 1.3~1.5 m 면 가운데에서 벽까지 0.65~0.75 (여유 작음)
+    enter_count: 5
+    exit_count: 10
+    allow_return: false            # 12/5: 덕트→카메라 복귀는 EXIT 가 맡음 (옛 규칙은 덕트 안에서 노란색을 보고 잘못 넘어감)
+    left_angle_deg: 90.0
+    right_angle_deg: -90.0
+    sector_half_width_deg: 10.0
+    cmd_timeout: 0.5               # 12/5: 0.3 → 0.5 (카메라 목표점이 0.3 s 남짓 끊길 때 0 으로 툭 서던 것)
+    scan_half_fov_deg: 135.0
+    # (1205 통합 추가) 카메라가 테이프를 lane_lost_s 동안 놓쳤고 좌/우 한쪽 벽이라도 이 거리 안이면 바로 LIDAR.
+    # 덕트 입구가 깔때기라 양쪽 벽 0.8 m 조건은 1.5~2 m 더 들어가야 맞음 (12/5 테이프 끝: 왼 5.09 / 오 0.71 m). 0.0 = 끔
+    # 이렇게 넘어가면 양쪽 벽을 한 번 볼 때까지 VISION 으로 안 돌아감
+    lane_lost_wall_dist: 1.0
+    # 12/5 4번째 주행: 한쪽 벽(왼 0.50, 오 4.5 m 트임)에서 넘기자 라이다가 바깥 빈 바닥 쪽(−20°)으로 꺾어 덕트 끝에 충돌
+    # → 양쪽 벽 모두 1.0 m 안(통로 안)일 때만 넘김. 그 전까지는 카메라 lost_crawl 로 직진
+    lane_lost_needs_both: true
+    lane_lost_s: 0.0               # 12/5: 0.3 → 0 (카메라 'lost' 자체가 이미 목표점 0.5 s 없음)
+    # 12/5 반대 방향: 덕트 앞이 '90° 코너 → 짧은 직선' 이라 코너 도중 놓침 → 카메라 직진 조건(거의 직진)에 안 맞아 정지.
+    # → 놓치면 방향·코너와 상관없이 바로 APPROACH: 0.6 m/s, 직전 조향 ±0.1 rad, 최대 2 m, 통로 안(양쪽 1.0 m)이면 라이다
+    approach_wall_dist: 1.5
+    approach_speed: 0.6
+    approach_max_steer: 0.1
+    approach_max_m: 2.0
+    camera_status_topic: "/camera_lane/status"
+    # LIDAR → VISION 복귀는 '양쪽 벽 없음 10스캔' + '카메라가 테이프를 0.5 s 계속 봄' 둘 다일 때만.
+    # 12/5 첫 통합 주행: 덕트 안 벽이 0.80~0.95 m (기준 0.8 근처) → 덕트 안에서 VISION 으로 돌아가 테이프가 없어 정지
+    return_needs_lane: true
+    # 덕트 출구 (12/5 6번째 주행: 나오는 순간 gap_follow 가 트인 바깥으로 −17° 꺾어 테이프 밖으로 나감)
+    # LIDAR 에서 좌우 벽 둘 다 1.5 m 밖 3스캔 → EXIT: 0.5 m/s 직진, 카메라가 테이프를 0.2 s 잡으면 VISION, 2 m 가도 못 잡으면 정지
+    # (덕트 안 좌우 벽 실측 0.45~1.0 m, 출구에서 0.7 → 3~13 m)
+    exit_clear_dist: 1.1           # 12/5: 1.5 → 1.1 (출구 깔때기에서 라이다가 ±13° 흔들림, 일찍 직진으로)
+    exit_clear_count: 2            # 12/5: 3 → 2
+    # 한쪽이라도 2.5 m 밖이면 출구 (12/5 8·9번째 주행: 출구에서 오른쪽만 먼저 3 m+ 로 트이는 0.4 s 동안 라이다가 오른쪽으로 꺾음.
+    #  덕트 안 라이다 기록 1891 스캔에서 한쪽 > 2.0 m 는 출구 3번 + 벽에 붙어 멈춘 때뿐)
+    exit_open_dist: 2.5
+    exit_speed: 0.7                # 12/5: 0.5 → 0.7 (라이다 1.0 → 직진 0.5 → 카메라 0.5 로 꺾여 멈칫. 카메라 커브 속도 0.7 에 맞춤)
+    exit_max_m: 2.5                # 12/5: 2.0 → 2.5
+    # 출구 뒤 1.5 m 직선 다음 바로 왼쪽 90° (안쪽 모서리). 비스듬히 나와 테이프 한 줄만 보고 넘기면 목표점이 튀어
+    # 안쪽 모서리를 가로질러 나감 (12/5 11·12번째) → 양쪽 테이프가 보일 때까지 직진한 뒤 카메라
+    exit_needs_both: true
+    # 12/5 13번째: 양쪽 테이프는 출구 뒤에서 거의 안 잡힘(안쪽 테이프가 차 바로 옆이라 시야 밖) → 직진하다 바깥 테이프를 넘어감.
+    #   그동안 카메라는 바깥(오른쪽) 테이프만으로 왼쪽 코너 목표점을 꾸준히 냄(+0.64 → +1.31 m) → 그것도 받음
+    exit_accept: ["ok_both", "ok_left", "ok_right"]   # 12/5: 반대 방향도 되게 한쪽 테이프면 어느 쪽이든
+    exit_slow_speed: 1.3           # 12/11: 덕트 출구 직후 첫 코너 과속 이탈 방지 (1.3 m/s, 0.5s 제한)
+    exit_slow_s: 0.5
+    exit_lane_seen_s: 0.2
+    lane_ok_s: 1.0                 # 12/5: 0.5 → 1.0 (출구에서 잠깐 잡았다 놓침)
+
+    # (12/5 추가) 신뢰도 점수 + 0.2초 히스테리시스 전환 (출입구 진동·멈춤 방지)
+    # 기존 규칙 방식으로 바로 되돌리려면 use_score_switch: false 로 변경
+    use_score_switch: true
+    score_hold_s: 0.2
+    score_margin: 10.0
+    score_blend_s: 0.2

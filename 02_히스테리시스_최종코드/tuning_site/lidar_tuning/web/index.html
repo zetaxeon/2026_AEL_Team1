@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light"><title>1204 통합본 v1</title>
+  <link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script>
+</head>
+<body>
+<header class="topbar"><div class="brand"><span class="brand-icon" aria-hidden="true">◉</span> TEAM 1 <span class="divider">/</span> LIDAR</div><span id="modeBadge" class="badge">연결 확인 중</span></header>
+<main>
+  <section class="heading"><div><p class="eyebrow">DRIVE · ADJUST · REPEAT</p><h1>다음 주행을 위한<br>작은 조정.</h1><p class="subtitle">값을 바꾸고 적용하세요. 잘 맞는 설정은 이름을 붙여 저장하세요.</p></div><aside class="session"><label for="target">연결 대상</label><select id="target" disabled><option>주행기 검색 중</option></select><p id="connection">현재값을 읽고 있습니다.</p><button id="refresh" class="text-button">현재값 다시 읽기</button></aside></section>
+  <nav class="page-tabs" role="tablist" aria-label="화면 전환">
+    <button type="button" id="tabBtnTuning" class="page-tab active" role="tab" aria-selected="true" aria-controls="tabPanelTuning" data-tab="tuning">주행 · 튜닝</button>
+    <button type="button" id="tabBtnChecklist" class="page-tab" role="tab" aria-selected="false" aria-controls="tabPanelChecklist" data-tab="checklist">실차 검증 체크리스트 <span id="checklistTabBadge" class="tab-badge">0/5</span></button>
+  </nav>
+  <div id="tabPanelTuning" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnTuning">
+      <section class="panel" id="gap-driver-card" style="margin-top:12px;">
+      <div class="panel-head">
+        <h2>라이다 주행기 전환 (실시간)</h2>
+        <span id="gap-driver-status" class="chip">확인 중...</span>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">
+        <button id="btn-driver-original" type="button" class="btn">개야무짐 원본 (히스테리시스 OFF)</button>
+        <button id="btn-driver-hysteresis" type="button" class="btn primary">히스테리시스 주행기 (ON · +40%)</button>
+      </div>
+      <p style="margin:8px 0 0;font-size:12px;opacity:0.75;">재시작 없이 즉시 전환됩니다. 원본 = 20바퀴 완주 로직(gap_hyst_bonus=0.0), 히스테리시스 = 장애물 좌우 고민 방지(0.40).</p>
+    </section>
+<section id="cameraSpeedPanel" class="runtime-panel" aria-label="카메라 구간 속도 튜닝">
+    <div>
+      <h2>카메라 구간 속도 (실시간)</h2>
+      <p id="camSpeedStatus">현재값 불러오는 중...</p>
+      <small>값을 조절하고 ‘카메라 속도 즉시 적용’을 누르면 YAML 저장 + 실행 중인 카메라 노드에 바로 반영됩니다.</small>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;width:100%;margin-top:8px;">
+      <label style="display:flex;flex-direction:column;gap:4px;">
+        <span>직선 속도: <strong id="camSpeedVal">2.00</strong> m/s</span>
+        <input id="camSpeedInput" type="range" min="0.5" max="3.5" step="0.05" value="2.00">
+      </label>
+      <label style="display:flex;flex-direction:column;gap:4px;">
+        <span>커브 속도: <strong id="camMinSpeedVal">1.20</strong> m/s</span>
+        <input id="camMinSpeedInput" type="range" min="0.5" max="3.0" step="0.05" value="1.20">
+      </label>
+      <label style="display:flex;flex-direction:column;gap:4px;">
+        <span>가속도: <strong id="camAccelVal">2.5</strong> m/s²</span>
+        <input id="camAccelInput" type="range" min="0.1" max="5.0" step="0.1" value="2.5">
+      </label>
+      <label style="display:flex;flex-direction:column;gap:4px;">
+        <span>감속도: <strong id="camDecelVal">3.0</strong> m/s²</span>
+        <input id="camDecelInput" type="range" min="1.0" max="6.0" step="0.1" value="3.0">
+      </label>
+      <div style="display:flex;align-items:flex-end;">
+        <button id="applyCamSpeed" type="button" class="primary" style="width:100%;">카메라 속도 즉시 적용</button>
+      </div>
+    </div>
+  </section>
+  <section class="runtime-panel" aria-label="저장된 코드 버전">
+    <div><h2>주행 코드</h2><p id="currentCode">코드 확인 중</p><small>주행기를 끈 뒤 저장된 코드를 전환하세요. 전환한 코드의 저장 설정으로 다음 주행을 시작합니다.</small></div>
+    <div class="code-picker"><label for="codeVersion">저장된 코드</label><select id="codeVersion" disabled></select><button id="switchCode" class="secondary" disabled>이 코드로 전환</button><small id="codeDescription"></small></div>
+  </section>
+  <section class="runtime-panel" aria-label="주행기 실행">
+    <div><h2>주행기</h2><p id="runtimeStatus" role="status">실행 상태 확인 중</p><small>켜면 라이다와 녹화가 시작됩니다. RB를 새로 누르면 자율주행, LB는 수동조작입니다.</small></div>
+    <div class="runtime-actions"><button id="startDrive" class="primary" disabled>주행기 켜기</button><button id="stopDrive" class="stop-button" disabled>주행기 끄기</button></div>
+  </section>
+  <section class="runtime-panel" aria-label="코너 한계속도">
+    <div><h2>코너 한계속도 · 수동 / 자율 공통</h2><p id="cornerLimitStatus" role="status">설정 확인 중</p><small id="cornerLimitHint">주행기를 끄고 저장하세요. 다음 실행부터 적용됩니다.</small></div>
+    <div class="runtime-actions"><label for="cornerLimitValue">m/s</label><input id="cornerLimitValue" type="number" min="0.1" max="5" step="0.01" class="corner-limit-input" disabled><button id="saveCornerLimit" class="secondary" disabled>다음 주행에 저장</button></div>
+  </section>
+  <section class="battery-panel" aria-label="배터리 상태">
+    <div><h2>배터리 <small>전압 기반 추정 · 3S / 5250mAh</small></h2><p id="batteryStatus" role="status">연결 확인 중</p></div>
+    <div class="battery-readings"><div><span>배터리 전압</span><strong id="batteryVoltage">—</strong></div><div><span>대략적인 잔량</span><strong id="batteryPercent">—</strong></div><button id="readBattery" class="secondary" disabled>전압 확인</button></div>
+    <p class="battery-hint">완충 때 관측한 12.7V 기준의 참고값입니다. 부하에 따라 달라지며 실제 잔량·남은 주행 시간을 보장하지 않습니다.</p>
+  </section>
+  <div id="notice" class="notice" role="status"></div>
+  <section class="limit-strip" aria-label="속도 상한"><div><span>주행기 최고속도</span><strong id="controllerCap">—</strong></div><div><span>공통 최종 상한</span><strong id="gateCap">—</strong></div><div><span>두 상한 중 적용되는 값</span><strong id="effectiveCap">—</strong></div><p>공통 속도 제한과 최고속도 중 낮은 값이 적용됩니다.</p></section>
+  <section id="controls" aria-label="주행 파라미터"></section>
+  <details id="advanced"><summary>고급 조정 <span>점 누락 · 틈 판단</span></summary><div id="advancedControls" class="grid"></div></details>
+  <section class="presets"><div><p class="eyebrow">KEEP WHAT WORKS</p><h2>잘 맞았던 설정</h2><p>불러온 값은 ‘변경 적용’을 눌러야 반영됩니다.</p></div><div class="preset-inputs"><label for="profiles">저장된 설정</label><div class="input-row"><select id="profiles"><option value="">아직 저장된 설정이 없어요</option></select><button id="load" class="secondary" disabled>불러오기</button></div><label for="profileName">새 설정 이름</label><div class="input-row"><input id="profileName" maxlength="40" placeholder="예: 코너_완만하게" autocomplete="off"><button id="save" class="secondary" disabled>현재값 저장</button></div><small>적용된 값만 저장합니다. 원본 YAML은 덮어쓰지 않습니다.</small></div></section>
+  <div id="message" class="message" role="status" aria-live="polite"></div>
+  <footer class="actionbar"><div><strong id="dirtyCount">변경 사항 없음</strong><p id="applyReason">정지 상태에서 적용할 수 있습니다.</p></div><div class="actions"><button id="undo" class="secondary" disabled>직전 값 복원</button><button id="apply" class="primary" disabled>변경 적용</button></div></footer>
+  </div>
+  <div id="tabPanelChecklist" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnChecklist" hidden>
+    <section id="versionChecklist" class="checklist-panel">
+      <div class="checklist-header">
+        <div><h2>실차 검증 체크리스트</h2><p class="checklist-intro">버전별 차이를 한눈에 비교하고 실차 테스트를 마친 항목을 체크하세요. 상태와 메모는 젯슨에 자동 저장됩니다.</p></div>
+        <span id="checklistSummary" class="checklist-summary-pill">불러오는 중</span>
+      </div>
+      <div id="checklistGrid" class="checklist-grid"></div>
+    </section>
+  </div>
+  <p class="footnote">설정 화면을 닫아도 주행기는 계속 실행됩니다. RB/LB를 놓으면 해당 조작이 멈춥니다. 주행기 끄기는 모터 정지 명령을 확인하고 녹화까지 종료합니다.</p>
+</main>
+</body></html>

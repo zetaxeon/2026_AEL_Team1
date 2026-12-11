@@ -1,0 +1,39 @@
+# 카메라 주행기 파라미터 (1205 통합주행용). 카메라 주행만 바꾸려면 이 파일만 고치면 됨.
+# 코드: camera_lane_follower.py (ROS 노드), lane_follower_core.py (조향·속도), lane_auto.py (차선 검출)
+camera_lane_follower:
+  ros__parameters:
+    image_topic: /flir_camera/image_raw
+    drive_topic: /drive_vision     # mode_manager 가 받아서 고름 (단독 주행 때는 /drive_auto 였음)
+    dry_run: false
+    # 12/3 검증값은 직선 1.8 / 커브 0.9. 이 세트는 VESC 설정(조향 중립 0.4419)이 그때와 다를 수 있어
+    # 처음엔 낮게 시작하고, 확인되면 1.8 / 0.9 로 올림
+    speed: 2.20                     # [m/s] 직선
+    min_speed: 1.10                 # [m/s] 커브
+    steer_offset_deg: 1.0           # [deg] 양수 = 왼쪽(+1.0° 우편향 보정)
+    max_steer: 0.34                # [rad]
+    accel: 0.40                     # [m/s^2]
+    decel: 4.00                     # [m/s^2]
+    wheelbase: 0.335
+    image_timeout_s: 0.3           # 사진이 이만큼 안 오면 정지
+    target_timeout_s: 0.5          # 믿을 목표점이 이만큼 없으면 정지. 12/5: 0.3 → 0.5 (출구 코너에서 0.2~0.4 s 끊겨 툭 섬)
+    # 코너(직전 조향 > 0.15 rad)에서는 1.25 m 원을 먼저 (기본 1.5 → 1.25 → 2.0). 0.0 = 끔
+    # 12/5: 덕트 뒤 90° 코너에서 1.5 m 로 안쪽을 파고들었다가 −8° 로 되돌아가는 흔들림
+    corner_lookahead_first: 1.25
+    corner_steer: 0.15
+    max_jump_m: 0.40
+    smooth: 0.5
+    log_period_s: 2.0
+    # 테이프를 놓친 뒤 직전 조향(±lost_crawl_max_steer 로 자름)으로 천천히 더 가는 거리. 0.0 = 끔 (바로 정지)
+    # 12/5: 테이프 끝은 덕트 깔때기 밖이라 여기서 라이다로 넘기면 바깥 빈 바닥으로 감 →
+    #       통로 안(양쪽 벽 1.0 m, switch/mode_switch.yaml)까지 직진으로 들어가게 함. 그래도 못 들어가면 정지
+    lost_crawl_m: 0.0              # 12/5: 1.5 → 끔. 덕트 입구 직진은 mode_manager APPROACH 가 맡음 (방향 상관없이)
+    lost_crawl_speed: 0.5          # [m/s]
+    lost_crawl_max_steer: 0.1      # [rad] 약 6°
+    lost_crawl_entry_max_steer: 0.12  # [rad] 놓치기 직전 조향이 이 안(거의 직진)일 때만 직진. 커브에서 놓치면 정지 (12/5: +0.28 에서 직진 → 경계선 쪽)
+    lost_crawl_min_track_s: 2.0    # [s] 테이프를 이만큼 계속 따라오다 놓쳤을 때만 직진 (덕트 입구). 아니면 바로 정지
+    #   12/5 덕트 출구: 비스듬히 나와 테이프를 잠깐 잡았다 놓치고 직진 → 테이프 밖으로 나감
+    # 어두운 바닥(덕트 뒤)에서 테이프 밝기 V ≈ 80 (바닥 29) → 기본 기준 120 을 못 넘음. 아무것도 못 찾았을 때만 이 기준으로 한 번 더
+    #   밝은 바닥 결과는 그대로 (12/3 검증 사진 41장 동일)
+    dark_v_min: 60
+    debug_all_period_s: 0.2        # 디버그: 이 주기로 모든 사진 저장 (debug_lost_dir 에). 0 = 끔
+    debug_lost_dir: "/home/hyu/team1_integration_1205/debug_lost"             # 디버그: 목표점 못 잡은 사진 저장 폴더 ('' = 끔)
