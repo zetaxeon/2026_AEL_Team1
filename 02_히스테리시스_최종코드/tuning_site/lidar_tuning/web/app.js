@@ -35,13 +35,16 @@ function buildFields(data) {
     for(const f of fields) {
       const card=document.createElement('article');card.className='field';
       const top=document.createElement('div');top.className='field-top';
+      const titleWrap=document.createElement('div');titleWrap.className='field-title-wrap';
       const label=document.createElement('label');label.className='field-title';label.htmlFor='n-'+f.key;label.textContent=f.label;
+      const keyTag=document.createElement('code');keyTag.className='field-key';keyTag.textContent=f.key;
+      titleWrap.append(label,keyTag);
       const wrap=document.createElement('div');wrap.className='number-wrap';
       const number=document.createElement('input');number.type='number';number.id='n-'+f.key;
       const range=document.createElement('input');range.type='range';range.setAttribute('aria-label',f.label);
       for(const i of [number,range]) { i.min=f.min;i.max=f.max;i.step=f.step;i.value=draft[f.key]; }
       const unit=document.createElement('span');unit.className='unit';unit.textContent=f.unit;
-      wrap.append(number,unit);top.append(label,wrap);
+      wrap.append(number,unit);top.append(titleWrap,wrap);
       const bounds=document.createElement('div');bounds.className='range-bounds';
       const lo=document.createElement('span'),hi=document.createElement('span');lo.textContent=f.min;hi.textContent=f.max;bounds.append(lo,hi);
       const hint=document.createElement('p');hint.textContent=f.hint;

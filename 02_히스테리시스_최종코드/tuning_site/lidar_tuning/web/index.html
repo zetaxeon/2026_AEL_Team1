@@ -33,19 +33,19 @@
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;width:100%;margin-top:8px;">
       <label style="display:flex;flex-direction:column;gap:4px;">
-        <span>직선 속도: <strong id="camSpeedVal">2.00</strong> m/s</span>
+        <span>직선 속도 <code class="field-key">speed</code>: <strong id="camSpeedVal">2.00</strong> m/s</span>
         <input id="camSpeedInput" type="range" min="0.5" max="3.5" step="0.05" value="2.00">
       </label>
       <label style="display:flex;flex-direction:column;gap:4px;">
-        <span>커브 속도: <strong id="camMinSpeedVal">1.20</strong> m/s</span>
+        <span>커브 속도 <code class="field-key">min_speed</code>: <strong id="camMinSpeedVal">1.20</strong> m/s</span>
         <input id="camMinSpeedInput" type="range" min="0.5" max="3.0" step="0.05" value="1.20">
       </label>
       <label style="display:flex;flex-direction:column;gap:4px;">
-        <span>가속도: <strong id="camAccelVal">2.5</strong> m/s²</span>
+        <span>가속도 <code class="field-key">accel</code>: <strong id="camAccelVal">2.5</strong> m/s²</span>
         <input id="camAccelInput" type="range" min="0.1" max="5.0" step="0.1" value="2.5">
       </label>
       <label style="display:flex;flex-direction:column;gap:4px;">
-        <span>감속도: <strong id="camDecelVal">3.0</strong> m/s²</span>
+        <span>감속도 <code class="field-key">decel</code>: <strong id="camDecelVal">3.0</strong> m/s²</span>
         <input id="camDecelInput" type="range" min="1.0" max="6.0" step="0.1" value="3.0">
       </label>
       <div style="display:flex;align-items:flex-end;">
@@ -62,7 +62,7 @@
     <div class="runtime-actions"><button id="startDrive" class="primary" disabled>주행기 켜기</button><button id="stopDrive" class="stop-button" disabled>주행기 끄기</button></div>
   </section>
   <section class="runtime-panel" aria-label="코너 한계속도">
-    <div><h2>코너 한계속도 · 수동 / 자율 공통</h2><p id="cornerLimitStatus" role="status">설정 확인 중</p><small id="cornerLimitHint">주행기를 끄고 저장하세요. 다음 실행부터 적용됩니다.</small></div>
+    <div><h2>코너 한계속도 · 수동 / 자율 공통 <code class="field-key">corner_speed</code></h2><p id="cornerLimitStatus" role="status">설정 확인 중</p><small id="cornerLimitHint">주행기를 끄고 저장하세요. 다음 실행부터 적용됩니다.</small></div>
     <div class="runtime-actions"><label for="cornerLimitValue">m/s</label><input id="cornerLimitValue" type="number" min="0.1" max="5" step="0.01" class="corner-limit-input" disabled><button id="saveCornerLimit" class="secondary" disabled>다음 주행에 저장</button></div>
   </section>
   <section class="battery-panel" aria-label="배터리 상태">

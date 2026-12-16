@@ -54,7 +54,8 @@ class GapFollowConfig:
 
     # ── 토글 (improved 전용) ──
     use_preprocess: bool = True          # 1~4단계
-    use_disparity: bool = True           # 5단계
+    use_disparity: bool = True           # 5단계 (모서리 확장)
+    use_corridor: bool = False           # 5단계 대체: 장애물 확장 없이 라이다 기준 ±half_width 차체 통로 검사
     use_pp_steer: bool = True            # 6단계 목표점 → pure pursuit 조향
     use_steer_rate_limit: bool = True    # 7단계 조향 평활화
     use_speed_control: bool = True       # 7단계 속도 조절
@@ -473,6 +474,29 @@ def extend_corner_pairs(r, i, j, angle_increment, half_width):
     return out
 
 
+def compute_corridor_clearance(pre_safe, safe_ang, sel_ang, half_width, max_range):
+    """장애물 확장 없이, 각 후보 방향 theta에 대해 라이다 기준 ±half_width 차체 통로로
+    직진할 수 있는 최대 거리(clearance)를 계산한다."""
+    pre_safe = np.asarray(pre_safe, dtype=float)
+    sel_ang = np.asarray(sel_ang, dtype=float)
+    fin = np.isfinite(pre_safe) & (pre_safe > 0.05)
+    if not fin.any() or sel_ang.size == 0:
+        return np.full(sel_ang.size, float(max_range), dtype=float)
+    px = pre_safe[fin] * np.cos(safe_ang[fin])
+    py = pre_safe[fin] * np.sin(safe_ang[fin])
+    step = max(1, int(round(sel_ang.size / 180.0)))
+    idx_sub = np.arange(0, sel_ang.size, step)
+    if idx_sub[-1] != sel_ang.size - 1:
+        idx_sub = np.append(idx_sub, sel_ang.size - 1)
+    th = sel_ang[idx_sub][:, None]
+    c, s = np.cos(th), np.sin(th)
+    along = px[None, :] * c + py[None, :] * s
+    lat = -px[None, :] * s + py[None, :] * c
+    hit = (along > 0.0) & (np.abs(lat) <= float(half_width))
+    clear_sub = np.where(hit, along, float(max_range)).min(axis=1)
+    return np.interp(np.arange(sel_ang.size), idx_sub, clear_sub)
+
+
 # ───────────────────────── improved 6: 틈 선택 ─────────────────────────
 
 def gap_threshold_value(sel, cfg):
@@ -628,9 +652,14 @@ def compute_drive_improved(ranges, angle_min, angle_increment, cfg, range_max=np
         dbg['ext'] = pre
         return 0.0, 0.0, dbg
 
-    # [5] 끊김점 + 확장 (safety 범위)
+    # [5] 끊김점 + 확장 (safety 범위) 또는 차체 통로 검사 (use_corridor)
     hole_i = np.zeros(0, int)
-    if cfg.use_disparity:
+    sel_ang = ang[c0:c1]
+    if cfg.use_corridor:
+        corners = np.zeros(0, int)
+        ext = pre
+        sel = compute_corridor_clearance(pre, ang, sel_ang, cfg.half_width, cfg.max_range)
+    elif cfg.use_disparity:
         bp = (cfg.disparity_mode, cfg.disparity_threshold, cfg.lambda_deg, cfg.sigma, cfg.bp_ref)
         corners = find_breakpoints(pre, inc, *bp)
         ci, cj = corners, corners + 1
@@ -641,15 +670,15 @@ def compute_drive_improved(ranges, angle_min, angle_increment, cfg, range_max=np
             if cfg.hole_mode == 'bridge_fill':
                 base = fill_holes_far(pre, hole_i, hole_j)
         ext = extend_corner_pairs(base, ci, cj, inc, cfg.half_width)
+        sel = ext[c0:c1]
     else:
         corners = np.zeros(0, int)
         ext = pre
+        sel = ext[c0:c1]
     dbg.update(ext=ext, breakpoints=s0 + corners, hole_edges=s0 + hole_i)
 
     # [6] 틈 선택 (select 범위)
-    sel = ext[c0:c1]
-    sel_ang = ang[c0:c1]
-    thr = gap_threshold_value(pre[c0:c1], cfg)        # 최대 거리는 확장 전 값으로 (확장이 먼 점을 덮어 기준이 흔들리지 않게)
+    thr = gap_threshold_value(sel if cfg.use_corridor else pre[c0:c1], cfg)  # corridor는 실제 통과 가능 거리 최대 기준
     dbg['gap_threshold'] = thr
     fh = np.deg2rad(cfg.front_half_angle_deg)
     fmask = np.abs(ang) <= fh
@@ -665,7 +694,8 @@ def compute_drive_improved(ranges, angle_min, angle_increment, cfg, range_max=np
     sel_gap, blocked = front_block(sel, sel_ang, front, cfg, pre, ang)
     dbg['front_block'] = blocked
     starts, ends, widths = find_gaps(sel_gap, inc, thr)
-    gap = select_gap(starts, ends, widths, cfg.min_gap_width, sel_angles=sel_ang, prev_alpha=prev_alpha, hyst_bonus=cfg.gap_hyst_bonus)
+    min_gap_w = 0.02 if cfg.use_corridor else cfg.min_gap_width
+    gap = select_gap(starts, ends, widths, min_gap_w, sel_angles=sel_ang, prev_alpha=prev_alpha, hyst_bonus=cfg.gap_hyst_bonus)
     if gap is None:
         # 틈 후보가 없으면 디버그를 위해 가장 먼 방향을 기록한다.
         best = find_best_point(0, sel.size, sel, center_ties=True)

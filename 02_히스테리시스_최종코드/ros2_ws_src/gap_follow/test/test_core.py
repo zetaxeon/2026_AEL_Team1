@@ -566,3 +566,40 @@ def test_select_gap_full_width_hysteresis_and_40deg_window():
     # 반대편이 충분히 넓으면(0.55 > 0.50) 전환
     got2 = select_gap(starts, ends, np.array([0.40, 0.55]), 0.31, sel_angles=sel_angles, prev_alpha=prev_alpha, hyst_bonus=0.25)
     assert got2 == (60, 70), f"expected wider gap (60, 70), got {got2}"
+
+
+def test_corridor_mode_passes_narrow_gap_without_double_counting():
+    """실제 틈 0.50m, 차 반폭 ±0.20m(총 0.40m)일 때 corridor 모드는 이중 차감 없이 중앙 틈을 통과한다."""
+    n = 720
+    ang = np.linspace(-np.pi, np.pi, n, endpoint=False)
+    inc = float(ang[1] - ang[0])
+    # 덕트 내부: 사방 1.5m 벽, 정면 x=1.5m 벽에 폭 0.50m(|y| < 0.25m) 문만 4.0m로 뚫림
+    ranges = np.full(n, 1.5)
+    for i, a in enumerate(ang):
+        if -np.pi / 4 < a < np.pi / 4 and abs(1.5 * np.tan(a)) < 0.25:
+            ranges[i] = 4.0
+    cfg = GapFollowConfig(
+        use_corridor=True, use_disparity=False, half_width=0.20,
+        gap_threshold=2.0, min_gap_width=0.31, max_range=5.0,
+    )
+    steer, speed, dbg = compute_drive(ranges, float(ang[0]), inc, cfg)
+    assert dbg['ok'] is True
+    assert abs(dbg['alpha']) < np.deg2rad(5.0)
+    assert speed > 0.0
+
+
+def test_corridor_mode_blocks_too_narrow_gap():
+    """실제 틈 0.34m, 차 반폭 ±0.20m(총 0.40m)이면 물리적으로 못 지나가므로 틈이 막힌다."""
+    n = 720
+    ang = np.linspace(-np.pi, np.pi, n, endpoint=False)
+    inc = float(ang[1] - ang[0])
+    ranges = np.full(n, 1.5)
+    for i, a in enumerate(ang):
+        if -np.pi / 4 < a < np.pi / 4 and abs(1.5 * np.tan(a)) < 0.17:
+            ranges[i] = 4.0
+    cfg = GapFollowConfig(
+        use_corridor=True, use_disparity=False, half_width=0.20,
+        gap_threshold=2.0, min_gap_width=0.31, max_range=5.0,
+    )
+    steer, speed, dbg = compute_drive(ranges, float(ang[0]), inc, cfg)
+    assert dbg['ok'] is False
