@@ -725,7 +725,12 @@ def compute_drive_improved(ranges, angle_min, angle_increment, cfg, range_max=np
     smask = (np.abs(ang) >= np.deg2rad(cfg.side_min_angle_deg)) & np.isfinite(pre) & (pre > 0)
     side = float(pre[smask].min() - cfg.car_width / 2.0) if smask.any() else np.inf
     if gap is None:
-        speed = 0.0 if cfg.stop_without_gap or front < cfg.stop_dist else min(cfg.min_speed, cfg.max_speed)
+        if cfg.stop_without_gap or front < cfg.stop_dist:
+            speed = 0.0
+        elif cfg.use_speed_control and cfg.gap_threshold_mode == 'relative' and front >= cfg.front_stop_distance:
+            speed = speed_control(front, steer, cfg, side)
+        else:
+            speed = min(cfg.min_speed, cfg.max_speed)
     elif cfg.use_speed_control:
         speed = speed_control(front, steer, cfg, side)
     else:

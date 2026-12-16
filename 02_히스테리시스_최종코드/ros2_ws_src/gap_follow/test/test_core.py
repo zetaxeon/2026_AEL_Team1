@@ -603,3 +603,25 @@ def test_corridor_mode_blocks_too_narrow_gap():
     )
     steer, speed, dbg = compute_drive(ranges, float(ang[0]), inc, cfg)
     assert dbg['ok'] is False
+
+
+def test_relative_corner_gap_none_keeps_smooth_speed():
+    """relative 모드 코너 진입 중 일시적 gap=None 시, 조향은 먼 코너를 향하고 속도는 min_speed로 급감속하지 않는다."""
+    n = 720
+    ang = np.linspace(-np.pi, np.pi, n, endpoint=False)
+    inc = float(ang[1] - ang[0])
+    ranges = np.full(n, 0.8)
+    for i, a in enumerate(ang):
+        if abs(a) <= np.deg2rad(15.0):
+            ranges[i] = 2.2
+        elif np.deg2rad(-36.5) <= a <= np.deg2rad(-35.0):
+            ranges[i] = 5.0
+    cfg = GapFollowConfig(
+        use_disparity=False, median_window=1, min_gap_width=0.31,
+        gap_threshold_mode='relative', gap_threshold_ratio=0.75, gap_threshold_min=0.8,
+        max_range=5.0, max_speed=3.0, min_speed=1.0, front_slowdown_distance=1.7,
+    )
+    steer, speed, dbg = compute_drive(ranges, float(ang[0]), inc, cfg)
+    assert dbg['fallback'] is True
+    assert steer < 0.0                  # 오른쪽 먼 코너로 미리 조향
+    assert speed > cfg.min_speed        # 1.0 m/s로 급감속(움찔)하지 않고 부드럽게 유지
