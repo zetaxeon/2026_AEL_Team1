@@ -1,7 +1,3 @@
-# 라이다 주행기 파라미터 (1205 통합주행용).
-# 원본: 1205_1710_카메라통합용_original/team1_bringup/config/corner_drive.yaml (1205_1710 속도빠름 가운데장애물통과 프리셋)
-# 원본과 다른 곳은 drive_topic 하나뿐: /drive_auto → /drive_lidar (mode_manager 가 받아서 고름).
-# 라이다 주행만 바꾸려면 이 파일만 고치면 됨. 코드는 원본 폴더 src/gap_follow (고친 뒤 build_trial.sh)
 /corner_trial/gap_follow:
   ros__parameters:
     scan_topic: /scan
@@ -10,8 +6,8 @@
     debug: false
     algorithm: improved
     use_preprocess: true
-    use_disparity: false
-    use_corridor: true
+    use_disparity: true
+    use_corridor: false
     use_pp_steer: true
     use_steer_rate_limit: true
     use_speed_control: true
@@ -32,7 +28,7 @@
     lambda_deg: 10.0
     sigma: 0.03
     bp_ref: near
-    half_width: 0.2
+    half_width: 0.16
     car_width: 0.31
     hole_mode: bridge
     max_bridge: 30
@@ -40,7 +36,7 @@
     gap_threshold: 1.5
     gap_threshold_ratio: 0.75
     gap_threshold_min: 0.8
-    min_gap_width: 0.31
+    min_gap_width: 0.12
     target_mode: center
     balance_lookahead: 1.5
     use_front_block: true
@@ -53,8 +49,8 @@
     wheelbase: 0.33
     lidar_offset_x: 0.29
     pp_lookahead_min: 0.5
-    pp_lookahead_max: 1.7
-    max_steer_rate_deg: 150.0
+    pp_lookahead_max: 1.6
+    max_steer_rate_deg: 200.0
     max_speed: 4.0
     straight_speed: 1.5
     corner_speed: 1.0
@@ -70,5 +66,5 @@
     side_slow_dist: 0.18
     side_min_angle_deg: 45.0
     stop_without_gap: false
-    max_accel: 0.4
+    max_accel: 0.5
     gap_hyst_bonus: 0.25
