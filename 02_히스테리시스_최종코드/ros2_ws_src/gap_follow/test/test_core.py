@@ -553,17 +553,16 @@ def test_front_block_ignores_oblique_wall_in_curve(g):
     assert dbg['front'] < cfg.front_block_dist
     assert not dbg['front_block']
 
-
-def test_select_gap_margin_hysteresis_switches_from_tight_gap():
-    """기존 틈이 min_gap_width(0.31m)에 아슬아슬(0.35m)하고 새 틈이 0.42m이면 새 틈으로 즉시 전환."""
+def test_select_gap_full_width_hysteresis_and_40deg_window():
+    """전체 폭 기준 히스테리시스(+25%) 및 ±40도 각도 창 동작 확인."""
     starts = np.array([10, 60])
     ends = np.array([20, 70])
-    widths = np.array([0.35, 0.42])
     sel_angles = np.linspace(-1.0, 1.0, 100)
-    prev_alpha = 0.5 * (sel_angles[10] + sel_angles[19])
-    for hb in (0.22, 0.35, 0.40):
-        got = select_gap(starts, ends, widths, 0.31, sel_angles=sel_angles, prev_alpha=prev_alpha, hyst_bonus=hb)
-        assert got == (60, 70), f"expected new gap (60, 70) for hb={hb}, got {got}"
-    widths_wide = np.array([0.50, 0.54])
-    got_wide = select_gap(starts, ends, widths_wide, 0.31, sel_angles=sel_angles, prev_alpha=prev_alpha, hyst_bonus=0.40)
-    assert got_wide == (10, 20), f"expected sticky gap (10, 20), got {got_wide}"
+    mid0 = 0.5 * (sel_angles[10] + sel_angles[19])
+    # 35도(0.61 rad) 떨어진 prev_alpha도 ±40도(0.70 rad) 창 안에서 히스테리시스 적용
+    prev_alpha = mid0 - 0.55
+    got = select_gap(starts, ends, np.array([0.40, 0.48]), 0.31, sel_angles=sel_angles, prev_alpha=prev_alpha, hyst_bonus=0.25)
+    assert got == (10, 20), f"expected sticky gap (10, 20) (0.40*1.25=0.50 > 0.48), got {got}"
+    # 반대편이 충분히 넓으면(0.55 > 0.50) 전환
+    got2 = select_gap(starts, ends, np.array([0.40, 0.55]), 0.31, sel_angles=sel_angles, prev_alpha=prev_alpha, hyst_bonus=0.25)
+    assert got2 == (60, 70), f"expected wider gap (60, 70), got {got2}"

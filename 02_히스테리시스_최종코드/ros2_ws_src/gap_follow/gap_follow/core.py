@@ -93,7 +93,7 @@ class GapFollowConfig:
     gap_threshold_ratio: float = 0.5     # relative: 틈 기준 = select 범위 최대 거리 × 이 값
     gap_threshold_min: float = 1.0       # [m] relative 하한 (옆 벽 0.5 m 는 늘 제외되게)
     min_gap_width: float = 0.31          # [m] 실제 폭 = 각도 폭 × 틈 안 최소 거리. 미만이면 후보 제외
-    gap_hyst_bonus: float = 0.4          # 0.0 = 개야무짐 원본 (히스테리시스 OFF), 0.4 = 히스테리시스 ON (여유 폭 기준)
+    gap_hyst_bonus: float = 0.25         # 0.0 = 개야무짐 원본 (히스테리시스 OFF), 0.25 = 히스테리시스 ON (전체 폭 기준)
     target_mode: str = 'center'          # furthest | center | balanced
     balance_lookahead: float = 1.5       # [m] balanced: 목표 방향 앞 이 거리 안의 점으로 좌우 여유 비교
     # 정면이 막혔을 때만 정면 벽 점을 틈에서 뺌 (12/3 실차 코너: 1 m 너머 정면 벽이 틈에 들어가 늦게 꺾음)
@@ -503,7 +503,7 @@ def find_gaps(sel, angle_increment, gap_threshold):
 
 
 def select_gap(starts, ends, widths, min_gap_width, sel_angles=None,
-               prev_alpha=None, hyst_bonus=0.4, hyst_ang_rad=0.45):
+               prev_alpha=None, hyst_bonus=0.25, hyst_ang_rad=0.70):
     """실제 폭 ≥ min_gap_width 인 후보 중 가장 넓은 틈 (start, end). 없으면 None.
     장애물로 좌우 틈이 2개 이상 갈라졌을 때 prev_alpha(직전 목표 각도)와 같은 쪽(±25°)에
     폭 +22% 히스테리시스 보너스를 주어 장애물 앞 좌우 고민(진동)을 방지한다."""
@@ -512,10 +512,15 @@ def select_gap(starts, ends, widths, min_gap_width, sel_angles=None,
         return None
     scores = widths[ok].astype(float).copy()
     if ok.size > 1 and hyst_bonus > 0.0 and prev_alpha is not None and sel_angles is not None:
+        best_pos, best_diff = None, hyst_ang_rad
         for idx_pos, k in enumerate(ok):
             mid_ang = 0.5 * (float(sel_angles[starts[k]]) + float(sel_angles[ends[k] - 1]))
-            if abs(mid_ang - float(prev_alpha)) <= hyst_ang_rad:
-                scores[idx_pos] = min_gap_width + max(0.0, float(widths[k]) - float(min_gap_width)) * (1.0 + hyst_bonus)
+            diff = abs(mid_ang - float(prev_alpha))
+            if diff <= best_diff:
+                best_diff = diff
+                best_pos = idx_pos
+        if best_pos is not None:
+            scores[best_pos] *= (1.0 + hyst_bonus)
     j = ok[int(np.argmax(scores))]
     return int(starts[j]), int(ends[j])
 

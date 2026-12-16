@@ -70,4 +70,4 @@
     side_min_angle_deg: 45.0
     stop_without_gap: false
     max_accel: 0.4
-    gap_hyst_bonus: 0.4
+    gap_hyst_bonus: 0.25
