@@ -23,22 +23,28 @@ FIELDS = [
          group='조향', hint='작을수록 코너 탈출·회피 반응이 빠르고, 클수록 직선이 부드럽습니다. (V2/통합본 전용)', gap=.25),
     dict(key='front_slowdown_distance', label='전방 감속 시작 거리', unit='m', min=.8, max=5., step=.1,
          group='회피', hint='전방이 가까워질 때 이 거리부터 감속합니다.', preview=2.5, gap=2.5),
+    dict(key='front_stop_distance', label='전방 감속 끝점', unit='m', min=.4, max=2.0, step=.1,
+         group='회피', hint='정면 거리가 이 값 이하가 되면 일반 감속 하한(min_speed)까지 감속합니다.', gap=.7),
+    dict(key='gap_threshold_ratio', label='상대 틈 비율 (relative)', unit='배', min=.40, max=.90, step=.05,
+         group='회피', hint='보이는 최대 거리의 이 비율 이상을 틈으로 판단합니다. 높을수록 장애물을 멀리서 회피합니다.', gap=.75),
+    dict(key='min_gap_width', label='최소 통과 틈 폭', unit='m', min=.05, max=.50, step=.01,
+         group='회피', hint='확장 후 남은 틈의 최소 실제 폭입니다. half_width와 합쳐서 통과 가능 폭이 결정됩니다.', gap=.12),
     dict(key='front_block_dist', label='코너 정면 벽 인식 거리', unit='m', min=.8, max=5., step=.1,
          group='조향', hint='정면의 수직 벽을 이 거리 안에서 막힌 방향으로 판단합니다. 늘리면 코너 출구를 더 일찍 선택할 수 있습니다.', gap=1.5),
     dict(key='footprint_margin', label='장애물 여유 거리', unit='m', min=.025, max=.24, step=.005,
          group='회피', hint='예측한 차량 외곽에 추가하는 충돌 검사 여유', preview=.035),
     dict(key='preview_distance', label='경로 예측 거리', unit='m', min=1., max=5., step=.1,
          group='회피', hint='앞으로 검사할 경로 길이. 늘리면 계산량도 증가합니다.', preview=2.4),
-    dict(key='half_width', label='장애물 확장 반폭', unit='m', min=.16, max=.60, step=.005,
+    dict(key='half_width', label='장애물 확장 반폭', unit='m', min=.14, max=.60, step=.005,
          group='회피', hint='차량 반폭을 포함한 장애물 확장 폭', gap=.20),
     dict(key='gap_threshold', label='틈으로 볼 최소 거리', unit='m', min=.5, max=5., step=.05,
-         group='고급', hint='이 거리보다 먼 점이 이어지는 구간을 틈으로 봅니다.', preview=1., gap=1.),
+         group='고급', hint='이 거리보다 먼 점이 이어지는 구간을 틈으로 봅니다.', preview=1.),
     dict(key='side_slow_dist', label='측면 감속 거리', unit='m', min=.1, max=1., step=.025,
          group='고급', hint='차체 옆면과 장애물 사이 거리 기준', preview=.25, gap=.25),
     dict(key='max_fill_gap', label='짧은 누락 보간', unit='점', min=0, max=16, step=1, integer=True,
-         group='고급', hint='연속으로 누락된 점을 보간할 최대 개수', preview=5, gap=5),
+         group='고급', hint='연속으로 누락된 점을 보간할 최대 개수', preview=5),
     dict(key='max_bridge', label='모서리 누락 연결', unit='점', min=1, max=60, step=1, integer=True,
-         group='고급', hint='bridge 모드에서 비교할 누락 길이. 빈 공간을 보장하지 않습니다.', preview=30, gap=30),
+         group='고급', hint='bridge 모드에서 비교할 누락 길이. 빈 공간을 보장하지 않습니다.', preview=30),
     dict(key='corner_entry_speed', label='코너 진입 속도', unit='m/s', min=.1, max=1., step=.025,
          group='코너 진입', hint='바깥쪽 준비와 회전 중 사용하는 명령 속도 상한', gap=.35),
     dict(key='corner_detect_distance', label='코너 준비 인식 거리', unit='m', min=1.6, max=5., step=.1,
@@ -101,6 +107,8 @@ def validate(kind, current, changes):
         if not f['min'] <= value <= f['max']:
             raise ValueError(f'{f["label"]}: {f["min"]}~{f["max"]} {f["unit"]} 범위입니다.')
         merged[key] = int(value) if f.get('integer') else float(value)
+    if 'front_slowdown_distance' in merged and 'front_stop_distance' in merged and merged['front_slowdown_distance'] <= merged['front_stop_distance']:
+        raise ValueError('전방 감속 시작 거리는 감속 끝점보다 커야 합니다.')
     if 'min_speed' in merged and merged['min_speed'] > merged['max_speed']:
         raise ValueError('감속 하한은 최고속도보다 클 수 없습니다. 두 값을 함께 바꿔 주세요.')
     if ('corner_detect_distance' in merged and 'corner_turn_distance' in merged

@@ -195,7 +195,7 @@ class RosBackend:
                 if not raw.get('use_corner_entry'):
                     inactive += [k for k in values if k.startswith('corner_')]
             if raw.get('hole_mode') not in ('bridge', 'bridge_fill'):
-                inactive.append('max_bridge')
+                if 'max_bridge' in values: inactive.append('max_bridge')
             can_apply = stationary and released and raw.get('algorithm') == 'improved'
             reason = '정지 상태 확인 완료. 값을 적용할 수 있습니다.'
             if not stationary:

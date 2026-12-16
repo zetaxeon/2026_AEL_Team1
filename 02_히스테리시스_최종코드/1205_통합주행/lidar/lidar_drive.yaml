@@ -51,20 +51,20 @@
     pp_lookahead_min: 0.5
     pp_lookahead_max: 1.6
     max_steer_rate_deg: 200.0
-    max_speed: 4.0
+    max_speed: 3.0
     straight_speed: 1.5
     corner_speed: 1.0
     sharp_corner_speed: 0.5
     sharp_steer_deg: 20.0
     corner_steer_deg: 10.0
     front_half_angle_deg: 5.0
-    front_slowdown_distance: 1.2
+    front_slowdown_distance: 1.7
     front_stop_distance: 0.7
     stop_dist: 0.35
     min_speed: 1.0
     speed_steer_gain: 1.0
-    side_slow_dist: 0.18
+    side_slow_dist: 0.125
     side_min_angle_deg: 45.0
     stop_without_gap: false
-    max_accel: 0.5
+    max_accel: 1.0
     gap_hyst_bonus: 0.25
