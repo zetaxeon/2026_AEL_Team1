@@ -15,7 +15,7 @@ class TrialRuntime:
     def __init__(self, root, version_registry=None, default_version=None):
         import json
         self.root = Path(root).resolve()
-        self.session = 'codex_lidar_auto'
+        self.session = 'team1_integrated'
         self.lock = threading.RLock()
         self.pending = None
         self.error = ''
@@ -151,9 +151,13 @@ class TrialRuntime:
 
     def _work(self, action):
         try:
+            entry = self.versions.get(self.selected_id, {})
             if action == 'start':
-                script = shlex.quote(str(self.root / 'run_lidar_auto.sh'))
-                log = shlex.quote(str(self.root / 'validation/lidar_auto.log'))
+                run_sh = entry.get('run_script') or str(self.root / 'run_lidar_auto.sh')
+                script = shlex.quote(run_sh)
+                log_path = self.root / 'validation/lidar_auto.log'
+                log_path.parent.mkdir(parents=True, exist_ok=True)
+                log = shlex.quote(str(log_path))
                 subprocess.run(['tmux', 'new-session', '-d', '-s', self.session, '-n', 'drive',
                                 f'exec bash {script} >> {log} 2>&1'],
                                capture_output=True, check=True, timeout=4)
@@ -161,12 +165,13 @@ class TrialRuntime:
                 if not self._running():
                     raise ValueError('주행기 시작에 실패했습니다. 장치 연결과 기존 실행 여부를 확인해 주세요.')
             else:
-                result = subprocess.run(['bash', str(self.root / 'stop_trial_drive.sh')],
-                                        capture_output=True, text=True, timeout=10)
+                stop_sh = entry.get('stop_script') or str(self.root / 'stop_trial_drive.sh')
+                result = subprocess.run(['bash', stop_sh],
+                                        capture_output=True, text=True, timeout=15)
                 if result.returncode:
                     raise ValueError('정지 확인에 실패했습니다. RB/LB를 놓고 확인해 주세요. ' + result.stderr[-300:])
-                subprocess.run(['tmux', 'send-keys', '-t', self.session + ':drive', 'C-c'],
-                               capture_output=True, check=True, timeout=2)
+                subprocess.run(['tmux', 'send-keys', '-t', self.session, 'C-c'],
+                               capture_output=True, check=False, timeout=2)
                 deadline = time.monotonic() + 7
                 while self._running() and time.monotonic() < deadline:
                     time.sleep(.1)

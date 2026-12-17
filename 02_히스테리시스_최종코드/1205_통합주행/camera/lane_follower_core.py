@@ -12,6 +12,7 @@ import lane_auto as la
 
 WIDTH_RANGE = (1.00, 1.25)     # both tapes seen: measured inner gap must be plausible (true 1.10 m)
 SIDE_AGREE_M = 0.08            # both tapes seen: left-offset and right-offset centres must agree
+CONTINUITY_S = 0.2
 
 def target_quality(rec):
     if rec['method'] == 'none': return False, 'no_target'
@@ -37,6 +38,7 @@ class LaneFollowerCore:
         self.max_jump, self.smooth, self.target_timeout = max_jump_m, smooth, target_timeout_s
         self.accel, self.decel, self.s0, self.s1, self.far_r = accel, decel, curve_s0, curve_s1, far_radius
         self.prev = None; self.prev_t = None; self.last_ok_t = None; self.last_steer = 0.0; self.v = None
+        self.pending_reacquisition = None
         # in a corner (|last steer| > corner_steer) try these radii first: a shorter look-ahead cuts the corner less
         # (12/5: 1.5 m in the 90 deg corner after the duct cut inside, then a -8 deg correction = wobble)
         self.corner_radii = tuple(corner_radii) if corner_radii else None; self.corner_steer = corner_steer
@@ -47,10 +49,10 @@ class LaneFollowerCore:
         if ok_far:
             far_steer = abs(pure_pursuit(far['x'], far['y'], self.L))
         else:
-            # 어두운 직선에서 r=2.0m만 그늘에 가려져도 r=1.5m 양쪽 테이프가 직선(|steer|<0.06)이면 직선 속도 유지
+            # 어두운 직선에서 r=2.0m만 그늘에 가려져도 r=1.5m 양쪽 테이프가 직선(|steer|<0.10)이면 직선 속도 유지
             mid = det.get(1.5)
             ok_mid_both = (mid is not None and mid.get('method') == 'both' and target_quality(mid)[0])
-            if ok_mid_both and abs(steer) < 0.06:
+            if ok_mid_both and abs(steer) < 0.10:
                 far_steer = abs(steer)
             else:
                 far_steer = self.s1   # unseen far = corner ahead
@@ -89,16 +91,38 @@ class LaneFollowerCore:
         if chosen is None and first_ok is not None:
             chosen = first_ok
         out = dict(t=t, ok=False, reason='no_valid_target', reasons=reasons, det=det)
-        if chosen is None: return out
+        if chosen is None:
+            self.pending_reacquisition = None
+            return out
         r, rec = chosen; p = np.array([rec['x'], rec['y']])
-        if self.prev is not None and self.prev_t is not None and t - self.prev_t < 0.2:
+        elapsed = t - self.prev_t if self.prev_t is not None else None
+        if elapsed is not None and elapsed < CONTINUITY_S:
             q = self.prev / np.linalg.norm(self.prev) * r
             # allowed jump grows with time since the last accepted target, so a fast-moving target at a
             # corner entry is not rejected frame after frame against a stale reference
-            if np.linalg.norm(p - q) > self.max_jump + 3.0 * (t - self.prev_t):
+            if np.linalg.norm(p - q) > self.max_jump + 3.0 * elapsed:
                 out.update(reason='jump_rejected', r=r, method=rec['method']); return out
             eff_smooth = min(self.smooth, 0.30) if is_straight else self.smooth
             p = eff_smooth * p + (1 - eff_smooth) * q
+        elif elapsed is not None and rec['method'] in ('left_only', 'right_only'):
+            q = self.prev / np.linalg.norm(self.prev) * r
+            # Allow a small margin after a gap without scaling it with elapsed time.
+            if np.linalg.norm(p - q) > self.max_jump * 1.25:
+                # A lone tape can change sides after a gap. Hold the last accepted
+                # target while it is fresh. Once it is stale, require consecutive
+                # consistent observations before accepting a large change.
+                pending = self.pending_reacquisition
+                confirmed = False
+                if pending is not None:
+                    pending_t, pending_method, pending_point = pending
+                    if pending_method == rec['method'] and t - pending_t < self.target_timeout:
+                        pending_at_r = pending_point / np.linalg.norm(pending_point) * r
+                        confirmed = np.linalg.norm(p - pending_at_r) <= self.max_jump
+                if not confirmed:
+                    self.pending_reacquisition = (t, rec['method'], p)
+                    out.update(reason='reacquire_jump_rejected', r=r, method=rec['method'])
+                    return out
+        self.pending_reacquisition = None
         dt = 0.05 if self.prev_t is None else min(0.2, max(0.0, t - self.prev_t))
         self.prev, self.prev_t, self.last_ok_t = p, t, t
         steer = float(np.clip(pure_pursuit(p[0], p[1], self.L), -self.max_steer, self.max_steer))

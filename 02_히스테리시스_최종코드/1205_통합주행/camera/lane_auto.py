@@ -16,7 +16,7 @@ HSV_LO, HSV_HI = (18, 50, 120), (36, 255, 255)   # unchanged from camsim/real.py
 HALF_WIDTH = 0.55                                  # user-confirmed inner gap 1.10 m
 RADII = (1.25, 1.5, 2.0)
 MAX_PIECE_THICK_M = 0.21   # tape pieces measured up to 0.18 m thick on the floor grid; sunlit floor patches 0.23-0.48 m
-MIN_PIECE_MEDIAN_S = 45    # sunlit beige floor pieces had median saturation 48-55; dropping pieces below 56 kept every
+MIN_PIECE_MEDIAN_S = 60    # sunlit beige floor pieces had median saturation 48-55; dropping pieces below 56 kept every
                            # 1.25/1.5 m target on the 39 human-reviewed frames (tuned on 8 frames of run 17:00, 37-40 s)
 
 def grid_matrix(g=GRID):
