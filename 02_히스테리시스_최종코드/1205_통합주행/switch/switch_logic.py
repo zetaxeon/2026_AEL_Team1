@@ -238,8 +238,8 @@ class ScoreSwitcher:
         diag_open = has_fwd and ((fwd_l > 3.5) or (fwd_r > 3.1))
         front_ok = (front_dist is None or front_dist > 0.6)
         single_front_ok = (front_dist is None or front_dist > 2.0)
-        both_exit = (cam_status == 'ok_both' and cam_ok_dur >= 0.2 and front_ok and (not fwd_both_closed))
-        single_exit = (cam_ok_dur >= 0.4 and diag_open and single_front_ok)
+        both_exit = (cam_status == 'ok_both' and cam_ok_dur >= 0.10 and front_ok and (not fwd_both_closed))
+        single_exit = (cam_ok_dur >= 0.15 and diag_open and single_front_ok)
         # 덕트 출구 전방 대각선 양쪽이 다 열리면(fwdL>2.5 & fwdR>2.5) 카메라 포착 즉시 VISION 전환
         open_mouth_exit = (has_fwd and fwd_l > 2.5 and fwd_r > 2.5 and single_front_ok
                            and bool(cam_status) and str(cam_status).startswith('ok'))
