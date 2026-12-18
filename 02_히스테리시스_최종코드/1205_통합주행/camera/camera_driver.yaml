@@ -1,0 +1,23 @@
+/flir_camera:
+  ros__parameters:
+    chunk_enable_exposure_time: true
+    chunk_enable_gain: true
+    chunk_enable_timestamp: true
+    chunk_mode_active: true
+    chunk_selector_exposure_time: ExposureTime
+    chunk_selector_gain: Gain
+    chunk_selector_timestamp: Timestamp
+    exposure_auto: Continuous
+    frame_rate: 40.0
+    frame_rate_enable: true
+    gain_auto: Continuous
+    parameter_file: /home/hyu/team1_integration_1205/1205_통합주행/camera/blackfly_s_ae_roi.yaml
+    pixel_format: BayerRG8
+    serial_number: '25320910'
+    trigger_mode: 'Off'
+    auto_algorithm_selector: 'Ae'
+    aas_roi_enable: true
+    aas_roi_width: 1920
+    aas_roi_height: 504
+    aas_roi_offset_x: 0
+    aas_roi_offset_y: 696

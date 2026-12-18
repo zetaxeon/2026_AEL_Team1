@@ -28,7 +28,8 @@ from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import LaserScan
 from visualization_msgs.msg import Marker, MarkerArray
 
-from gap_follow.core import GapFollowConfig, compute_drive, limit_steer_rate
+from gap_follow.core import GapFollowConfig
+from gap_follow.corner_entry import DriveController
 
 CFG_NAMES = {f.name for f in fields(GapFollowConfig)}
 
@@ -51,6 +52,7 @@ class GapFollow(Node):
 
         self.prev_steer = 0.0
         self.prev_stamp = None
+        self.controller = DriveController()
         self.times_ms = []
         self.last_log = time.monotonic()
         self.n_stop = 0
@@ -75,7 +77,8 @@ class GapFollow(Node):
             body = (f'algorithm=improved preprocess={c.use_preprocess} disparity={c.use_disparity}'
                     f'({c.disparity_mode},{c.bp_ref},hw={c.half_width}) pp={c.use_pp_steer} '
                     f'rate={c.use_steer_rate_limit} speed={c.use_speed_control} '
-                    f'target={c.target_mode} gap_thr={c.gap_threshold}')
+                    f'target={c.target_mode} gap_thr={c.gap_threshold} front_block={c.use_front_block} '
+                    f'corner_entry={c.use_corner_entry} steer_limit={c.max_steering_angle_deg:.1f}deg')
         self.get_logger().info(f'{head} | {body} max_speed={c.max_speed:.2f} debug={self.debug}')
 
     def _on_set_params(self, params):
@@ -98,18 +101,17 @@ class GapFollow(Node):
     def _on_scan(self, scan):
         t0 = time.perf_counter()
         c = self.cfg
-        steer, speed, dbg = compute_drive(
+        stamp = scan.header.stamp.sec + scan.header.stamp.nanosec * 1e-9
+        dt = 0.05 if self.prev_stamp is None else stamp - self.prev_stamp
+        if dt < 0 or dt > 0.5:
+            self.controller.reset()
+        steer, speed, dbg = self.controller.compute(
             scan.ranges, scan.angle_min, scan.angle_increment, c,
+            dt=dt,
             range_min=scan.range_min, range_max=scan.range_max)
         if not dbg['ok']:
             self.n_stop += 1
 
-        stamp = scan.header.stamp.sec + scan.header.stamp.nanosec * 1e-9
-        if c.steer_rate_limit_active:
-            dt = 0.05 if self.prev_stamp is None else stamp - self.prev_stamp
-            dt = float(np.clip(dt, 0.0, 0.2))     # 시간 역행/긴 끊김 방어
-            steer = limit_steer_rate(self.prev_steer, steer,
-                                     np.deg2rad(c.max_steer_rate_deg), dt)
         self.prev_stamp = stamp
         self.prev_steer = steer
 
@@ -131,7 +133,8 @@ class GapFollow(Node):
             self.get_logger().info(
                 f'callback {a.size}회 mean={a.mean():.2f}ms p95={np.percentile(a, 95):.2f}ms '
                 f'max={a.max():.2f}ms | no_gap={self.n_stop} valid={dbg.get("valid_ratio", 0):.2f} '
-                f'steer={np.rad2deg(steer):+.1f}° v={speed:.2f}')
+                f'steer={np.rad2deg(steer):+.1f}° v={speed:.2f} '
+                f'corner={dbg.get("corner_phase", "FOLLOW")}')
             self.times_ms.clear()
             self.n_stop = 0
             self.last_log = now

@@ -506,3 +506,49 @@ def test_compute_drive_bridge_keeps_target_away_from_hidden_corner():
 def test_hole_mode_validated():
     with pytest.raises(ValueError):
         GapFollowConfig(hole_mode='magic').validate()
+
+
+# ── 6 use_front_block (12/3 실차 왼쪽 90° 코너) ──
+
+def left_corner(front=1.3, half=0.65, exit_w=1.0):
+    """+x 진행 통로(폭 2·half)가 front [m] 앞 벽에서 왼쪽(+y)으로 꺾임. 출구 통로 폭 exit_w."""
+    x_in = front - exit_w                       # 안쪽 모서리 x
+    return [(-1, -half, front, -half),          # 오른쪽 벽 → 정면 벽 모서리
+            (front, -half, front, 6.0),         # 정면 벽 (출구 통로 바깥 벽으로 이어짐)
+            (-1, half, x_in, half),             # 왼쪽 벽 → 안쪽 모서리
+            (x_in, half, x_in, 6.0)]            # 출구 통로 안쪽 벽
+
+
+@GEOMS
+def test_front_block_turns_earlier_only_when_front_is_close(g):
+    r, ang, inc = make_scan(g, left_corner(front=1.3), tea_blind=False)
+    amin = g['angle_min']
+    base = dict(use_steer_rate_limit=False)
+    _, _, off = compute_drive(r, amin, inc, GapFollowConfig(**base).validate())
+    _, _, on = compute_drive(r, amin, inc, GapFollowConfig(use_front_block=True, **base).validate())
+    assert not off['front_block'] and on['front_block']
+    # 끄면 1 m 너머 정면 벽이 틈에 들어가 목표가 정면 쪽, 켜면 출구(왼쪽) 쪽
+    assert np.rad2deg(off['alpha']) < 40.0
+    assert np.rad2deg(on['alpha']) > np.rad2deg(off['alpha']) + 10.0
+    # 정면이 front_block_dist 보다 멀면 동작 안 함 → 결과 같음
+    r2, _, _ = make_scan(g, left_corner(front=3.0), tea_blind=False)
+    _, _, off2 = compute_drive(r2, amin, inc, GapFollowConfig(**base).validate())
+    _, _, on2 = compute_drive(r2, amin, inc, GapFollowConfig(use_front_block=True, **base).validate())
+    assert not on2['front_block']
+    assert on2['alpha'] == off2['alpha']
+
+
+@GEOMS
+def test_front_block_ignores_oblique_wall_in_curve(g):
+    """반원 커브 바깥 벽처럼 비스듬한 정면 벽(가까워도)에는 동작 안 함."""
+    amin = g['angle_min']
+    ang, inc = scan_geom(**g)
+    # 차 앞 1.1 m 에서 진행 방향과 50° 기울어진 벽 (왼쪽으로 열림) + 오른쪽 벽
+    d = np.array([np.cos(np.deg2rad(40)), np.sin(np.deg2rad(40))])   # 벽 방향 (수직에서 50°)
+    p0 = np.array([1.1, 0.0])
+    segs = [tuple(np.r_[p0 - 3 * d, p0 + 6 * d]), (-1, -0.6, 0.5, -0.6)]
+    r, _, _ = make_scan(g, segs, tea_blind=False)
+    cfg = GapFollowConfig(use_front_block=True, use_steer_rate_limit=False).validate()
+    _, _, dbg = compute_drive(r, amin, inc, cfg)
+    assert dbg['front'] < cfg.front_block_dist
+    assert not dbg['front_block']

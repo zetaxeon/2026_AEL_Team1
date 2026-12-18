@@ -5,7 +5,7 @@
 출력 : out_topic (기본 /drive) → f1tenth_stack ackermann_mux 의 navigation 입력 (우선순위 10)
 
 rate Hz 로 계속 발행: 통과면 마지막 명령, 아니면 정지(속도 0·조향 0).
-통과할 때도 속도는 ±max_speed (기본 0.5, 파라미터로 최대 1.0) 로 자르고, 속도·조향이 NaN·inf 면 정지.
+통과할 때도 속도는 ±max_speed (기본 0.8, 파라미터로 최대 1.0) 로 자르고, 속도·조향이 NaN·inf 면 정지.
 → 버튼을 떼거나, joy 가 끊기거나(joy_timeout), 명령이 끊기면(cmd_timeout) 정지.
 사람 조종(LB, /teleop 우선순위 100)은 이 노드와 상관없이 항상 우선 (max_speed 도 적용 안 됨 → joy_teleop_slow.yaml scale).
 
@@ -33,7 +33,7 @@ class DeadmanGate(Node):
         p('joy_timeout', 0.3)       # [s] joy autorepeat 20 Hz 라 누르고 있으면 계속 옴 (6개분 여유)
         p('cmd_timeout', 0.3)       # [s]
         p('rate', 50.0)             # [Hz]
-        p('max_speed', 0.5)         # [m/s] 자율주행 최종 상한. 0 ~ HARD_MAX_SPEED(1.0)
+        p('max_speed', 0.8)         # [m/s] 자율주행 최종 상한. 0 ~ HARD_MAX_SPEED(1.0)
         g = lambda n: self.get_parameter(n).value
         self.button = int(g('button'))
         self.joy_timeout = float(g('joy_timeout'))

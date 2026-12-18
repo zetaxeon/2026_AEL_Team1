@@ -1,0 +1,6 @@
+tag,map,run,gap_minus_car,overrides,set,range_noise,dropout,delay,result,finished,laps_done,completion_pts,total_time,lap1_time,lap2_time,lap3_time,best_lap,sim_time,progress_m,lidar_time,handover_s,n_handover,lidar_progress_m,mode_drops,first_drop_s,col_x,col_y,col_s,col_in_lidar,min_clearance,trans_min_clearance,steer_rate_mean,steer_step_max,cb_ms_mean,start_x,start_y,start_yaw
+p_tgt_furthest,track_w1.0_b0.4,0,0.29,,target_mode=furthest,0.0,0.0,0.0,collision,0,0,5,,,,,,12.75,9.6,7.6,9.14,1,4.54,0,,1.595,1.995,13.69,1,0.0,0.224,2.94,1.67,1.03,1.082,-1.954,-0.08
+p_tgt_furthest,track_w1.0_b0.4,1,0.29,,target_mode=furthest,0.0,0.0,0.0,collision,0,0,5,,,,,,12.77,9.68,7.57,9.11,1,4.57,0,,1.595,1.995,13.69,1,0.0,0.216,3.56,2.03,0.999,1.007,-2.09,-0.062
+p_tgt_furthest,track_w1.0_b0.4,2,0.29,,target_mode=furthest,0.0,0.0,0.0,collision,0,0,5,,,,,,12.9,9.83,7.55,9.12,1,4.56,0,,1.594,1.983,13.69,1,0.0,0.215,2.78,1.92,1.028,0.857,-1.96,0.055
+p_tgt_furthest,track_w1.0_b0.4,3,0.29,,target_mode=furthest,0.0,0.0,0.0,collision,0,0,5,,,,,,13.09,9.93,7.64,9.11,1,4.57,0,,1.599,1.993,13.68,1,0.0,0.216,3.14,2.03,0.99,0.751,-1.947,0.053
+p_tgt_furthest,track_w1.0_b0.4,4,0.29,,target_mode=furthest,0.0,0.0,0.0,collision,0,0,5,,,,,,12.52,9.42,7.57,9.13,1,4.55,0,,1.595,1.994,13.69,1,0.0,0.216,3.12,1.64,1.061,1.266,-2.002,0.083

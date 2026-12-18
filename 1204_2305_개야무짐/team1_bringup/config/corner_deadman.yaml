@@ -1,0 +1,9 @@
+deadman_gate:
+  ros__parameters:
+    button: 5
+    in_topic: /drive_auto
+    out_topic: /drive
+    joy_timeout: 0.3
+    cmd_timeout: 0.3
+    rate: 50.0
+    max_speed: 3.5

@@ -1,0 +1,18 @@
+# sim_tools/track.py 로 생성. 평가 스크립트가 읽음
+width: 1.0
+L: 6.0
+R: 2.0
+wall_t: 0.1
+break_frac: 0.25
+room_margin: 1.5
+perimeter: 24.5664
+break_s: [3.000, 9.142]
+block: 0.5
+box_gap: 0.500            # 상자 옆 남는 틈 [m]
+gap_minus_car: 0.190      # 틈 - 차폭(0.31, 임시값)
+start: {s: 4.000, x: 1.0000, y: -2.0000, yaw: 0.0000}   # 카메라 구간 안 (미션 평가 출발점)
+lidar_start: {s: 9.442, x: 4.9775, y: 0.2989, yaw: 1.7208}   # 카메라 구간 끝 (ROS·rviz 로 LiDAR 구간만 볼 때 출발점)
+boxes:
+  - {s: 14.183, side: outer, length: 0.4, block: 0.5}
+  - {s: 17.883, side: inner, length: 0.4, block: 0.5}
+  - {s: 22.681, side: inner, length: 0.4, block: 0.5}

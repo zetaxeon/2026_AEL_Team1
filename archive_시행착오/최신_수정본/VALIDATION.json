@@ -1,0 +1,12 @@
+{
+  "path": "최신_수정본",
+  "tests_passed": 151,
+  "javascript_controls_test_passed": true,
+  "ROS_build_run": false,
+  "vehicle_tested": false,
+  "Jetson_deployed": false,
+  "battery_display_tested": true,
+  "battery_read_only_request_id": 4,
+  "battery_ui_deployed_to_existing_Jetson_site": true,
+  "driving_algorithm_redeployed": false
+}

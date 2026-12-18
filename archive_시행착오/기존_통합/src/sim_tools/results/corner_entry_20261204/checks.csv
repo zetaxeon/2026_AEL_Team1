@@ -1,0 +1,5 @@
+check,result,detail
+pytest,pass,146 passed
+colcon gap_follow,pass,1 package finished
+FTG function comparison,pass,32 top-level functions identical to base
+Jetson deployment,not performed,VM-only verification

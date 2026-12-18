@@ -1,0 +1,26 @@
+image_width: 1920
+image_height: 1200
+camera_name: flir_camera
+camera_matrix:
+  rows: 3
+  cols: 3
+  data: [1162.01981,    0.     ,  989.71333,
+            0.     , 1161.82111,  580.919  ,
+            0.     ,    0.     ,    1.     ]
+distortion_model: plumb_bob
+distortion_coefficients:
+  rows: 1
+  cols: 5
+  data: [-0.292187, 0.071570, -0.003686, -0.005397, 0.000000]
+rectification_matrix:
+  rows: 3
+  cols: 3
+  data: [1., 0., 0.,
+         0., 1., 0.,
+         0., 0., 1.]
+projection_matrix:
+  rows: 3
+  cols: 4
+  data: [ 875.17438,    0.     ,  972.2372 ,    0.     ,
+            0.     , 1059.76562,  571.52095,    0.     ,
+            0.     ,    0.     ,    1.     ,    0.     ]

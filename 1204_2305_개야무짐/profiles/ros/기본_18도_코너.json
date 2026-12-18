@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "kind": "gap",
+  "node": "/corner_trial/gap_follow",
+  "values": {
+    "max_speed": 0.5,
+    "min_speed": 0.3,
+    "pp_lookahead_max": 1.5,
+    "max_steering_angle_deg": 18.0,
+    "max_steer_rate_deg": 180.0,
+    "front_slowdown_distance": 2.5,
+    "half_width": 0.2,
+    "gap_threshold": 1.3,
+    "side_slow_dist": 0.25,
+    "max_fill_gap": 5,
+    "max_bridge": 30,
+    "corner_entry_speed": 0.35,
+    "corner_detect_distance": 2.8,
+    "corner_turn_distance": 1.5,
+    "corner_outside_offset": 0.2,
+    "corner_lookahead": 0.85
+  },
+  "demo": false,
+  "saved_at": "2026-12-04T11:41:38.538059+00:00"
+}

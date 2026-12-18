@@ -1,0 +1,52 @@
+# 첫날용 조이스틱 설정 — f1tenth_system humble-devel f1tenth_stack/config/joy_teleop.yaml 을 복사해서 속도만 낮춤.
+#   ros2 launch team1_bringup car_bringup_launch.py joy_config:=$HOME/team1_ws/src/2026_AEL_Team1/team1_bringup/config/joy_teleop_slow.yaml
+# 원본: drive-speed scale 5.0 (스틱 끝 = 5 m/s) → 1.0 (스틱 끝 = 1 m/s)
+# TODO 현장: 패드마다 axis/button 번호가 다를 수 있음 → `ros2 topic echo /joy` 로 확인
+#   LB(buttons[4]) = 사람 조종 deadman. 누르고 있는 동안 /teleop(우선순위 100) 이 /drive(10) 를 덮음
+#   → LB 누르고 스틱 중립 = 정지 명령 (자율주행 중 비상 정지로 사용)
+joy:
+  ros__parameters:
+    device_id: 0                   # TODO 현장: 패드가 /dev/input/js0 가 아니면 바꿀 것
+    deadzone: 0.15                 # ← 원본 0.01. 11/25 패드 첫 메시지에서 axes[0]·[1] 약 0.10 (TODO 손 뗀 상태 20초 측정으로 확정)
+    autorepeat_rate: 20.0
+    coalesce_interval: 0.01
+
+joy_teleop:
+  ros__parameters:
+    default:
+      type: topic
+      interface_type: ackermann_msgs/msg/AckermannDriveStamped
+      topic_name: teleop
+      axis_mappings:
+        drive-speed:
+          axis: 1
+          scale: 0.0
+          offset: 0.0
+        drive-steering_angle:
+          axis: 3
+          scale: 0.0
+          offset: 0.0
+
+    human_control:
+      type: topic
+      interface_type: ackermann_msgs/msg/AckermannDriveStamped
+      topic_name: teleop
+      deadman_buttons: [4]         # LB
+      axis_mappings:
+        drive-speed:
+          axis: 1                  # 왼쪽 스틱 위아래 (11/25 F710 XInput 확인)
+          scale: 1.0               # ← 원본 5.0
+          offset: 0.0
+        drive-steering_angle:
+          axis: 3                  # 오른쪽 스틱 좌우. ← 원본 2 (F710 XInput 에서 axes[2] 는 트리거로 추정, 가만히 있어도 +1.0)
+          scale: 0.34              # [rad] 원본 그대로 (≈ 19.5°, 실측 최대 약 24°)
+          offset: 0.0
+
+    autonomous_control:
+      type: topic
+      interface_type: std_msgs/msg/Int8
+      topic_name: /dev/null
+      deadman_buttons: [5]
+      message_value:
+        data:
+          value: 0

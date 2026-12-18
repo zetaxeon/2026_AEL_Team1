@@ -60,7 +60,7 @@ def generate_launch_description():
         DeclareLaunchArgument('team_params', default_value=os.path.join(team, 'config', 'params.yaml'),
                               description='deadman_gate 파라미터(button 등)가 있는 파일'),
         DeclareLaunchArgument('max_speed', default_value='',
-                              description='[m/s] 자율주행 최종 상한. 비우면 params.yaml (0.5). 최대 1.0'),
+                              description='[m/s] 자율주행 최종 상한. 비우면 params.yaml (0.8). 최대 1.0'),
         DeclareLaunchArgument('joy_config', default_value=os.path.join(team, 'config', 'joy_teleop_slow.yaml'),
                               description='f1tenth_stack 기본값은 조향 축 2·5 m/s 라 쓰지 않음'),
         DeclareLaunchArgument('lidar_params', default_value=os.path.join(team, 'config', 'lidar_tea.yaml')),

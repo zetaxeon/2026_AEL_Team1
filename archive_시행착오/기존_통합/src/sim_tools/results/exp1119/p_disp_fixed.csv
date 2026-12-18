@@ -1,0 +1,6 @@
+tag,map,run,gap_minus_car,overrides,set,range_noise,dropout,delay,result,finished,laps_done,completion_pts,total_time,lap1_time,lap2_time,lap3_time,best_lap,sim_time,progress_m,lidar_time,handover_s,n_handover,lidar_progress_m,mode_drops,first_drop_s,col_x,col_y,col_s,col_in_lidar,min_clearance,trans_min_clearance,steer_rate_mean,steer_step_max,cb_ms_mean,start_x,start_y,start_yaw
+p_disp_fixed,track_w1.0_b0.4,0,0.29,,disparity_mode=fixed,0.0,0.0,0.0,collision,0,0,5,,,,,,13.33,9.59,8.18,9.14,1,4.53,0,,1.608,2.022,13.67,1,0.0,0.22,3.0,2.7,1.117,1.082,-1.954,-0.08
+p_disp_fixed,track_w1.0_b0.4,1,0.29,,disparity_mode=fixed,0.0,0.0,0.0,collision,0,0,5,,,,,,13.46,9.67,8.26,9.11,1,4.56,0,,1.606,2.022,13.68,1,0.0,0.22,2.43,2.07,1.146,1.007,-2.09,-0.062
+p_disp_fixed,track_w1.0_b0.4,2,0.29,,disparity_mode=fixed,0.0,0.0,0.0,collision,0,0,5,,,,,,13.57,9.82,8.22,9.12,1,4.55,0,,1.606,2.019,13.68,1,0.0,0.22,2.55,1.57,1.231,0.857,-1.96,0.055
+p_disp_fixed,track_w1.0_b0.4,3,0.29,,disparity_mode=fixed,0.0,0.0,0.0,collision,0,0,5,,,,,,13.68,9.92,8.23,9.11,1,4.56,0,,1.605,2.02,13.68,1,0.0,0.22,2.78,2.45,1.272,0.751,-1.947,0.053
+p_disp_fixed,track_w1.0_b0.4,4,0.29,,disparity_mode=fixed,0.0,0.0,0.0,collision,0,0,5,,,,,,13.15,9.41,8.2,9.13,1,4.54,0,,1.606,2.021,13.68,1,0.0,0.22,3.05,2.48,1.121,1.266,-2.002,0.083

@@ -216,3 +216,174 @@
 - ROS 경로(rviz) 참고: f1tenth_gym_ros 브리지는 물리 step 0.01 고정이라 수정 모델에서 0.51 m/s 에 요레이트 −500 °/s 로 발산 (상자3 앞 정지).
   브리지를 step 0.005 × 2 로 감싸면 LiDAR 구간 통과, 차체 최소 여유 1.9 cm (s 13.7, 상자1 앞, 250 Hz 제어라 평가값 4 cm 와 다름). 래퍼는 저장소 밖
 - 다음: Jetson 의 첫 주행 bag(`lidar_single_obstacle_20261125_164231`, `lidar_single_full_block_20261125_165815`)을 노트북으로 복사해 현재 설정(bridge·max_bridge 30)으로 재생
+
+### 조향 한계 좌우 비대칭 시뮬 — 2026-11-28 (브랜치 lidar/integrate-launch)
+- 13.2°/19.8° 출처: 11/25 노트북 계산값 (Jetson `manual_drive/steering_trim.json` trim −0.10 → 서보 중립 0.4304 가정). 실측 아님.
+  같은 날 조원 현장 기록(`lidar_field_report_2026-11-25.md`): 중립 0.4419 로 다시 맞춤, 게인 −1.2135, 서보 0.15–0.85,
+  받침대 영상 추정 바퀴 각 왼쪽 약 20–23°·오른쪽 약 22–26° → 13.2/19.8 은 옛 중립 기준, 최악 가정으로만 씀
+- 추가: `eval_gap_follow.py --plant-steer LEFT RIGHT` [deg] = 시뮬 차의 실제 바퀴 한계 (명령은 그대로, 차에서만 자름). csv `plant_steer` 열
+- 결과 (수정 모델, dt 0.005, gap_safe, 3바퀴 × 5, `results/exp1128/ps*.csv`). 값 = 완주, 괄호 = 상자1/2/3 최소 여유 cm
+  | 바퀴 한계 (왼/오) | 누락 | w1.0 | w1.2 |
+  |---|---|---|---|
+  | 13.2 / 19.8 | 없음 | 5/5 (4.0/6.0/7.2) | 5/5 (8.0/10.0/11.7) |
+  | 13.2 / 19.8 | edge 13 + 벽면 15 % | 5/5 (4.0/6.0/6.0) | 5/5 (8.0/8.2/10.0) |
+  | 20 / 22 | 없음 | 5/5 (4.0/6.0/7.2) | 5/5 (8.0/10.0/11.7) |
+  | 20 / 22 | edge 13 + 벽면 15 % | 5/5 (4.0/6.0/5.7) | 5/5 (8.0/10.0/10.0) |
+  - 확인: 5°/5° 면 카메라 구간 커브(s 9.0)에서 이탈 → 자르기는 동작함. 13.2/19.8 궤적(w1.0 1바퀴): LiDAR 구간 조향이 왼쪽 13.2° 에 걸린 시간 4.9 %, 오른쪽은 최대 −6.4° 로 안 걸림 (트랙이 왼쪽으로 돎)
+- 판단: 왼쪽 13.2° 까지 줄어도 시뮬 결과 같음. 단 명령 각도 → 실제 바퀴 각 비율(게인)이 틀리면 생기는 과조향은 이 시험에 없음 (영상 추정: 명령 한계 ~14° 에 바퀴 20°+)
+
+### 과조향 비율(명령 → 실제 바퀴 각) 시뮬 — 2026-11-28 (브랜치 lidar/integrate-launch)
+- 근거 (조원 11/25 기록): 중립 0.4419·게인 −1.2135·서보 0.15–0.85 → 서보 끝 명령 각 왼 13.8°·오른 19.3°, 영상 추정 바퀴 각 왼 20–23°·오른 22–26°
+  → 비율 왼 1.45–1.67·오른 1.14–1.35 (영상 추정이라 불확실)
+- 추가: `eval_gap_follow.py --steer-gain LEFT RIGHT` (실제 바퀴 = 명령 × 비율, 그다음 `--plant-steer` 로 자름). csv `steer_gain` 열
+  - 처음 구현은 step 마다 비율이 거듭 곱해지는 버그(명령 사이 10 step → 1.05 가 약 1.6) → 고친 뒤 결과만 남김
+- 결과 (수정 모델, dt 0.005, gap_safe, 3바퀴, `results/exp1128/sg_*.csv` 는 ×5, 나머지 ×3 은 커밋 안 함). 괄호 = 상자3 최소 여유 cm
+  | 비율 왼/오 (바퀴 한계) | w1.0 | w1.2 |
+  |---|---|---|
+  | 1.0 / 1.0 (기존) | 5/5 (7.2) | 5/5 (11.7) |
+  | 1.1 / 1.1 | 3/3 (4.5) | 3/3 (8.9) |
+  | 1.2 / 1.0 · 1.2 / 1.2 | 3/3 (2.8 · 2.0) | 3/3 (7.2) |
+  | 1.0 / 1.3 | 3/3 (7.2) | 3/3 (10.8) |
+  | 1.3 / 1.3 | 0/3 (상자3 s 23.0) | 3/3 (5.7) |
+  | 1.45 / 1.0 | 0/3 (상자3 s 22.4) | 3/3 (2.8) |
+  | **1.45 / 1.14 (20/22)** 누락 없음 · edge13+벽면15 % | **0/5 · 0/5** (상자3 s 22.2–22.5) | 5/5 (2.8) · 5/5 (2.0) |
+  | **1.67 / 1.35 (23/26)** 누락 없음 · edge13+벽면15 % | **0/5 · 0/5** | 0/5 · 0/5 (상자3 s 23.1–23.3) |
+  | 0.8 / 0.8 (덜 꺾임) | 3/3 (상자1 2.0) | 3/3 |
+- 해석: 왼쪽 비율만 문제. 트랙이 왼쪽으로 돌고 상자3이 안쪽이라 왼쪽으로 더 꺾이면 안쪽 상자3으로 파고듦. w1.0 허용 ≈ 왼 1.2 (상자3 여유 2.8 cm)
+- 판단: 영상 추정대로면 실차 w1.0 은 상자3 충돌. **실차 전 할 일: 받침대에서 명령 ±5·±10·±15° 에 바퀴 각 실측 → 비율 확인**.
+  1.2 넘으면 VESC `steering_angle_to_servo_gain` 보정(차량 설정) 또는 노드에서 좌우 비율로 나눠 보정 (아직 안 함, 결정 필요)
+
+### 12/3 실차 코너(정면 벽 파인 곳) 시뮬 맵·차 모델·use_front_block — 2026-12-03 (브랜치 lidar/integrate-launch)
+- 배경: 덕트 안 왼쪽 90° 코너, 바깥(정면) 벽 S자 굴곡. fixed gap_threshold 1.0 이라 1 m 너머 정면 벽이 틈에 들어가 center 목표가
+  정면에 머묾 → 정면 0.95 m 에서야 목표 60° → 0.6 m/s 두 번 충돌(오른쪽 앞), 0.3·0.5 도 스침. gap_threshold 1.5/2.0 은 w1.0·w1.2 완주 깨짐(g15/g20_v06)
+- **맵** `track_c1203` (기존 맵 그대로): `sim_tools/bag_track_profile.py` 로 notch_v06_run2 /scan → 중심선 + 좌우 벽 거리
+  (`sim_tools/data/car1203_notch.csv`) → `make_track_maps.py --measured ... --marks box:9.3 corner:12.3`.
+  LiDAR 구간 = 실측 통로 14.2 m 그대로, 카메라 구간 = 합성 U턴(벽 없음). `track.py` PolyTrack (Track 과 같은 인터페이스)
+  - /odom 은 이 bag 들에서 속도 부호·yaw 가 반대라 안 씀 → 스캔 ICP 로 위치. v0.5 bag 으로 뽑아도 코너 파임 1.13 m·상자 0.37 m 같음
+  - 치수: 들어가는 통로 1.3~1.5 m, 코너 바깥 벽 중심선에서 최대 1.30 m(s 11.8), 출구 1.0~1.2 m, 오른쪽 상자(s 9.3) 벽에서 약 0.5 m
+  - 확인: 실차 위치마다 맵으로 만든 시뮬 스캔 → compute_drive 목표 각도가 실측 스캔과 ±1° 안 (실측 재계산 = /gap/target 로그와 같음)
+  - 그림: `docs/figures/track_c1203_vs_bag.png`, `track_c1203_preview.png`, `car1203_notch_profile.png`
+- **재현** (gap_safe, max_speed 0.6, --dropout 1.0 edge 13, 3바퀴 × 5, `results/exp1203/`)
+  - 이상적 차(기존 평가와 같음): 5/5, 코너 최소 여유 14~18 cm → 재현 안 됨. 실차는 같은 곳을 15~20 cm 더 바깥으로 달리고 늦게 꺾음
+  - bag 5개 전부(0.3·0.5·0.6) ICP 궤적 ↔ /drive 명령으로 맞춤: **실제 속도 = 명령 × 1.30** (0.6 → 0.78 m/s),
+    **바퀴 각 = 1.23 × 명령 − 5.2°**, 왼쪽 최대 17.1°, 지연 0.1 s. (bag 별 비율 1.13~1.17·오프셋 −4.7~−5.0°, 속도비 1.29~1.32 로 일정)
+    → eval 에 `--steer-bias`, `--speed-gain` 추가
+  - 실차 모델 (`--steer-gain 1.23 1.23 --steer-bias -5.2 --plant-steer 17.1 24 --delay 0.1 --speed-gain 1.30`):
+    0.6·0.5·0.3 모두 0/5, **코너 s 12.1~12.2 충돌** (실차 0.6 충돌 위치, 실차 bag 5개 모두 이 코너에서 오른쪽 여유 0) → 재현
+  - 중간 확인: 오프셋만(-4.8) → 헤어핀 s 5.2 충돌 / 비율 1.17 만 → 16~22 cm / 1.17·−4.8·지연 0.1 (속도비 없음) → 5/5, 코너 8~10 cm
+- **core.py `use_front_block`** (기본 false, params.yaml 에 키만 추가, gap_safe.yaml 그대로):
+  정면 거리(±5° 중간값) < front_block_dist(1.5) 이고 정면 ±15° 점에 맞춘 벽 기울기 ≤ 25° 일 때만,
+  정면 ±30° 안 거리 < 정면+0.5 인 점을 틈 찾기에서 뺌 (목표 거리·틈 없을 때 처리는 그대로)
+  - 기울기 조건 없이(거리만) 켜면: 이상적 차 w1.0·w1.2 **0/5** (상자3, 반원 커브 바깥 벽이 정면 1.1~1.2 m 로 계속 보여 커브 내내 켜짐 →
+    목표 +11° 안쪽). dist 1.2·±20° 로 좁혀도 0/5. 입사각: 실차 코너 정면 벽 −3~7°, 시뮬 반원 커브 48~75° → 기울기 조건 추가
+  - 결과 (값 = 완주, 괄호 = 최소 여유·위치)
+    | 차 모델 | 속도 | 토글 | c1203 | w1.0_b0.4 | w1.2_b0.4 |
+    |---|---|---|---|---|---|
+    | 이상적 | 0.6 | off | 5/5 (14 cm, 코너) | 5/5 (4.0) | 5/5 (8.0) |
+    | 이상적 | 0.6 | on | 5/5 (6 cm, 코너 안쪽) | 5/5 (4.0, off 와 같음) | 5/5 (8.0, off 와 같음) |
+    | 실차 | 0.6 | off → on | 0/5 → **4/5** (1회 코너 충돌) | 0/5 → 0/5 (상자1 s 13.6) | 0/5 → 0/5 (상자1 s 14.3) |
+    | 실차 | 0.5 | off → on | 0/5 → **5/5** (4.5 cm) | 0/5 → 0/5 (상자1) | 0/5 → 0/5 (상자1) |
+    | 실차 | 0.3 | off → on | 0/5 → **5/5** (코너 16 cm, 헤어핀 2 cm) | 0/5 → 0/5 (상자1) | 0/5 → 0/5 (상자1) |
+- 판단
+  - 토글은 이 코너를 고치고(실차 모델 0/5 → 4~5/5) 기존 맵(이상적 차)엔 영향 없음. 단 여유가 2~8 cm 로 작음. 기본값 off 유지
+  - **더 큰 문제는 차 보정**: 실차 모델로는 기존 w1.0·w1.2 도 토글과 상관없이 상자1(오른쪽 벽 상자)에서 0/5. 원인은 조향 오프셋 −5° (오른쪽)
+    → 실차 전 할 일: 서보 중립(trim) 다시 맞추기, 속도 게인(명령 0.6 → 실제 0.78) 확인. 받침대에서 명령 0° 바퀴 각·직선 주행 쏠림 측정
+
+### 12/3 저녁 ~ 12/4 실차 결과 · 파라미터 반영 — 2026-12-04 (브랜치 lidar/integrate-launch)
+**12/3 저녁**
+- 조향 중립: f1tenth_ws `vesc.yaml` `steering_angle_to_servo_offset` 0.5304 → **0.4419** (받침대에서 0° 직진 확인, 원본 `vesc.yaml.bak_1203`).
+  팀 레포 밖(f1tenth_ws)이라 여기에만 기록
+- 박스 있음 + `use_front_block` on 실차:
+  - min_speed 0.5: max_speed 0.5·0.6 모두 박스 충돌
+  - min_speed 0.3: 0.6 통과 (코너 여유 2~3 cm), 0.7 통과 (여유 0~5 cm), 0.8 왼쪽 파인 코너 충돌 2회
+- 0.8 충돌 분석: 진입 시 토글이 켜졌다 꺼졌다 하며 조향 18° → 1° → 18° 출렁임, 이후 조향 21~22° 명령에도 못 돎
+- 원인 가설: 왼쪽 조향이 `servo_min` 0.15 에서 잘림 (왼쪽 약 14°, 오른쪽 약 19°)
+
+**12/4**
+- `servo_min` 0.15 → **0.03** (0.12 → 0.09 → 0.06 → 0.03 단계별, 소리·떨림·간섭 없음, 왼쪽이 오른쪽보다 약간 덜 꺾임).
+  이것도 f1tenth_ws `vesc.yaml` 이라 여기에만 기록
+- 주의: team1_ws 를 source 한 셸에서 f1tenth_ws 를 빌드하면 `f1tenth_ws/install/setup.sh` 에 team1_ws 가 들어가
+  gap_follow 가 수업 패키지로 잡힘 → **f1tenth_ws 빌드는 `env -i` 깨끗한 셸에서**
+- 라이다 드라이버가 Checksum error 후 'read past end of buffer' 로 죽거나 Operation timed out 반복.
+  배터리 부족 의심 (12/3 젯슨 갑자기 꺼짐 포함). 새 네트워크 주소 192.168.50.2 도 12/4 처음 보임. 미해결
+- 0.8 재시험은 배터리 문제로 못 함
+
+**파라미터 반영 (12/4)**
+- `params.yaml`·`gap_safe.yaml` gap_follow: `min_speed` 0.5 → **0.3**, `use_front_block` false → **true**
+- `deadman_gate.max_speed` 기본값 0.5 → **0.6** (실차 통과 최고 속도; params.yaml + 노드 기본값)
+- core.py 기본값(`GapFollowConfig`)은 그대로. 단위 테스트 86 passed
+
+**다음 할 일**
+- ydlidar 노드 `respawn=True`, `respawn_delay=2.0` 추가 검토
+- `use_front_block` 히스테리시스 (켜지면 잠깐 유지) — 0.8 진입 시 출렁임 대응
+- `servo_min` 0.03 으로 0.8 재시험
+
+### 12/4 오후 실차 결과 · 파라미터 반영 — 2026-12-04 (브랜치 lidar/integrate-launch)
+**라이다·전원**
+- `lidar_tea.yaml` `intensity_bit: 16` 추가로 시작 시 Checksum error 후 드라이버가 죽던 문제 해결 (커밋 f074bb4)
+- 배터리 방전으로 젯슨 꺼짐 1회, 교체 후 정상. 오늘 라이다 timeout·Checksum error 도 배터리 영향 의심
+
+**실차 결과** (min_speed 0.3, `use_front_block` on, servo_min 0.03)
+- 0.8, gap 1.0: 기존 배치·반대 방향·박스 위치 변경 모두 통과 → 12/3 0.8 충돌 원인은 왼쪽 조향 제한(servo_min 0.15)으로 확인
+- 직선 흔들림: `max_steer_rate_deg` 360 → 180 으로 줄어듦. 240 은 흔들림·박스 여유 모두 180 보다 나쁨
+- 박스를 살짝 옮긴 배치에서 gap 1.0 은 rate 180·240·360 모두 충돌 → 원인은 늦은 인지
+  (명령 0.8 은 실제 약 1 m/s 라 gap 1 m 기준이면 1초 안에 피해야 함)
+- gap_threshold 1.3, rate 180, 0.8: 그 배치(아슬아슬), 왼쪽 코너(박스 오른쪽), 반대 방향, 직선 지그재그, 박스 없음 모두 통과
+- 박스 없음에서도 중간중간 움찔 (감속 0.8 → 0.3 또는 토글 출렁임 의심, bag 분석 예정)
+- 12/3 시뮬에서 gap 1.5·2.0 이 기존 맵을 깼던 건 보정 전 조건이라, 시뮬로 gap 1.3 재확인 필요
+
+**파라미터 반영**
+- `params.yaml`·`gap_safe.yaml` gap_follow: `gap_threshold` 1.0 → **1.3**, `max_steer_rate_deg` 360.0 → **180.0**
+- `deadman_gate.max_speed` 0.6 → **0.8** (params.yaml, deadman_gate.py 기본값, 런치 파일 주석)
+- core.py 기본값(`GapFollowConfig`)은 그대로. 단위 테스트 86 passed
+
+**다음 할 일**
+- 시뮬로 gap_threshold 1.0 vs 1.3 비교 (보정 후 차 모델)
+- 움찔 원인 분석 (g13_r180_nobox bag)
+- 토글(`use_front_block`) 히스테리시스, ydlidar respawn 검토
+
+### 코너 진입 제어기 별도 브랜치 통합 — 2026-12-04 (codex/lidar-corner-entry-18)
+
+- 사용자 요청: 최신 `lidar/integrate-launch`의 9f1e462 기준으로 이 채팅의 코너 제어기만 통합해 새 브랜치에 게시. Jetson 배포는 하지 않음.
+- 정면 벽·출구 확인 → 바깥쪽 준비 → 지연을 고려한 조기 회전 → 라이다 출구 정렬 시 조향 해제. ROS·시뮬이 같은 `DriveController` 사용. 다른 채팅의 trajectory_guard는 제외.
+- `params.yaml`·safe·fast의 조향 한계 18°, `use_corner_entry: true`, 별도 `corner_entry_speed: 0.35`. 기존 속도 계산의 `corner_speed: 1.0`과 분리. 최신 gap 1.3·rate 180·deadman 0.8은 유지. fast는 기존 실차 사용 금지 경고 유지, 주행 검증 제외.
+- Ubuntu VM에서 낮은 우선순위·수치 스레드 1개·한 작업씩 검증. 146 tests passed, gap_follow 빌드 및 localhost ROS 노드 합성 스캔 시험 성공.
+- 폭 0.8~1.2 m 좌우 단독 코너 일반 24/24·노이즈/누락/지연/속도 오차 24/24 통과. 각 묶음의 0.8 m 사례는 6/6 통과, 물리 조향 한계 ±18° 유지.
+- 전체 코스 각 2회·3바퀴: 실측 c1203 2/2, 폭 1.2 m 2/2. 폭 1.0 m 상자 코스는 코너 제어 on/off 모두 0/2로 실패가 남음. 실차 검증 결과가 아님.
+- 상세 조건·한계: `docs/corner_entry_integration.md`, 요약 CSV: `sim_tools/results/corner_entry_20261204/`.
+
+## 2026-12-04 — 개야무짐 저장 설정 업로드
+
+사용자 요청으로 Jetson의 `1204_2305_개야무짐.json`·`.yaml` 원본을 `team1_bringup/config/`에 보관했다. 원본 바이트·해시를 비교했으며 기본 설정과 실행 코드는 변경하지 않았다. 설정 범위와 별도 코너 속도는 `1204_2305_개야무짐/docs/1204_2305_개야무짐_설정.md` 참조.
+
+
+## 2026-12-04 — 1204_2305_개야무짐 주행 코드 보관
+
+사용자 요청으로 23:22 개선 전 백업의 원본 계산부·ROS 노드·튜닝 UI·전체 설정·실행 구성을 `1204_2305_개야무짐/`에 추가했다. 당시 설치 코드와 소스 해시 일치 확인. 이후 개선본과 구분하며 실행 보조 파일 출처는 SOURCE_MANIFEST.json에 기록한다. 실제 차량 실행은 하지 않았다.
+
+
+## 2026-12-04 — 주행본 폴더 통합
+
+사용자 요청으로 주행본을 최상위 `1204_2305_개야무짐/`으로 이동했다. 설정 설명도 폴더 안으로 이동하고, 외부에 중복된 JSON·YAML은 내부 원본과 바이트 일치 확인 후 제거했다. 소스·실행 설정 원본 해시는 그대로이며 내부 상대 경로를 유지했다. 빌드 안내에 `--base-paths src`를 명시했다.
+
+
+## 2026-12-05 — lidar/Seongjae 주행본 구분
+
+- 사용자 요청으로 번호 대신 `기존_통합/`, `1204_2305_개야무짐/`, `최신_수정본/`으로 구분했다.
+- `기존_통합`은 브랜치 루트 패키지를 소스·설정 그대로 복사한 독립 빌드용 스냅샷이다. 루트 패키지는 기존 경로 호환을 위해 유지했다.
+- `1204_2305_개야무짐`의 주행 코드·설정·출처 기록은 변경하지 않았다.
+- `최신_수정본`은 맥 AGY 작업본의 틈 안정화/반전 억제/직진 기억 해제/고급 UI를 별도 보관한다. 실행용 원본의 보조 스크립트를 함께 두고, 이 복사본의 빌드 스크립트만 gap_follow와 lidar_tuning을 명시적으로 빌드하게 했다.
+- 설정: 기준 주행본과 같은 속도·조향값을 유지하고 최신 안정화 파라미터만 해당 버전 YAML에 포함했다. 원본/V1/V2의 고정 스캔 비교 결과를 evidence에 보관한다.
+- 세 폴더에 COLCON_IGNORE를 두어 루트 colcon 탐색에서 중복 패키지를 제외했다.
+- 이번 정리는 GitHub 소스/문서 작업이다. Jetson 배포, 장치 실행, VESC 내부 설정 변경은 하지 않았다.
+
+정리 검증: 기존 통합의 순수 로직 141개, 보존 주행본 101개, 최신 수정본 136개 통과. 기존 통합의 PyYAML 의존 설정 테스트는 맥에 해당 의존성이 없어 실행하지 않았다. 설치·실차 빌드/주행은 하지 않았으며 출처 해시로 원본 보존을 확인했다. 상세: `docs/driving_organization_validation.json`.
+
+
+## 2026-12-05: battery display in tuning UI
+
+- Added voltage and approximate 3S/5250mAh charge display to the latest snapshot and the existing Jetson UI package.
+- Live source: /sensors/core; stopped runtime: explicit read-only COMM_GET_VALUES request. Battery reads are serialized with UI runtime start/stop, and rejected during hardware use.
+- Percent is a clamped linear voltage index between10.5V (display endpoint only) and12.7V (user-confirmed full VESC reading). No VESC cutoff/control settings were changed.
+- Stale ROS samples expire after2s; explicit idle reads expire after30s. The UI hides the current estimate when stale.
+- Latest snapshot:151 Python tests and JavaScript controls test passed. Existing Jetson UI package built; idle API and actual page button were verified. Vehicle runtime was not started by this task. Latest driving algorithm was not deployed by this battery-only change.

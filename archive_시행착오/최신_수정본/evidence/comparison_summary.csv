@@ -1,0 +1,7 @@
+interval,version,frames,steer_reversals_over3deg,steer_total_variation_deg,steer_rms_deg,target_jumps_over25deg,no_gap_frames
+last_autonomous_run,original,236,8,330.5701467734574,9.960031037200764,7,0
+last_autonomous_run,first_fix,236,8,252.79454240998064,8.849446189633161,5,0
+last_autonomous_run,reversal_fix,236,6,236.39641379822126,9.225745262898403,4,0
+straight_hunting,original,56,3,158.5779991346995,11.457259493215307,5,0
+straight_hunting,first_fix,56,5,114.27577897665665,8.886292505018936,3,0
+straight_hunting,reversal_fix,56,3,102.22028261176722,9.627066462963384,2,0

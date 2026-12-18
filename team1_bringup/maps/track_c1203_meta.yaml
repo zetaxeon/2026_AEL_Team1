@@ -1,0 +1,14 @@
+# sim_tools/make_track_maps.py --measured sim_tools/data/car1203_notch.csv. 평가 스크립트가 읽음
+kind: poly
+geometry: track_c1203_geom.csv   # s,x,y,w_left,w_right,walled
+width: 1.0            # 합성(카메라) 구간 폭
+wall_t: 0.1
+room_margin: 1.0
+perimeter: 25.4836
+break_s: [15.260, 24.460]
+start: {s: 16.260, x: -0.5614, y: 6.1414, yaw: 3.4139}
+lidar_start: {s: 24.760, x: -1.2854, y: 0.1044, yaw: 6.1846}
+boxes: []
+marks:            # 평가 box{j}_clear = 이 s ±BOX_WINDOW 구간 최소 여유
+  - {name: box, s: 9.300}
+  - {name: corner, s: 12.300}

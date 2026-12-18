@@ -1,0 +1,25 @@
+/corner_trial/ydlidar_ros2_driver_node:
+  ros__parameters:
+    port: 192.168.0.11
+    baudrate: 8090
+    lidar_type: 0
+    device_type: 1
+    isSingleChannel: false
+    support_motor_dtr: false
+    auto_reconnect: true
+    frame_id: laser_frame
+    reversion: true
+    inverted: true
+    sample_rate: 20
+    frequency: 20.0
+    fixed_resolution: true
+    angle_min: -180.0
+    angle_max: 180.0
+    range_min: 0.15
+    range_max: 50.0
+    invalid_range_is_inf: false
+    ignore_array: ''
+    abnormal_check_count: 4
+    intensity: true
+    debug: false
+    intensity_bit: 16

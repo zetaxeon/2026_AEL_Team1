@@ -1,0 +1,9 @@
+# 실차 첫 주행용 gap_follow 덮어쓰기 (gap_safe 위에). docs/car_day_checklist.md 6단계.
+#   ros2 run gap_follow gap_follow_node --ros-args --params-file <params.yaml> --params-file <gap_safe.yaml> --params-file <이 파일>
+# ⚠ 시뮬 결과만 있는 설정 (docs/gap_follow_sim.md 맨 위). RB(데드맨)를 누르는 동안만 움직임, 떼면 정지.
+gap_follow:
+  ros__parameters:
+    max_speed: 0.5                 # [m/s] 첫 주행 상한 (min_speed 0.5 와 같아서 사실상 0.5 고정)
+    min_speed: 0.5
+    debug: true                    # /gap/scan_pre, scan_ext, breakpoints, target 발행 → bag 에 같이 녹화
+    drive_topic: "/drive_auto"     # → deadman_gate(RB 누르는 동안만) → /drive → f1tenth mux. mode_manager 없이 gap_follow 만
