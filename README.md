@@ -33,9 +33,11 @@ F1TENTH 차량으로 **구간 1은 카메라로 노란 테이프 차선을 따�
 | [`1205_1710_카메라통합용_original/`](1205_1710_카메라통합용_original/) | 12/5 카메라 통합용 LiDAR 주행본. **최종본 실행 때 하드웨어 launch(조이스틱·mux·VESC·LiDAR 드라이버)와 데드맨 게이트를 여기서 가져다 씀** (4장 참고) |
 | [`1205_1710_카메라통합용_unified/`](1205_1710_카메라통합용_unified/) | 12/5 다른 LiDAR 제어기(UnifiedController) 기반의 비교용 주행본 |
 | [`archive_시행착오/`](archive_시행착오/) | 실차에서 채택하지 않은 시도 (`기존_통합`, `최신_수정본`) |
-| `lane_follow/`, `gap_follow/`, `wall_follow/`, `mode_manager/`, `team1_bringup/` (루트) | 초기(11월) 팀 패키지. 시뮬레이션 평가와 초기 실차 시험에 사용 |
-| [`sim_tools/`](sim_tools/) | f1tenth_gym 기반 시뮬레이션 평가·트랙 맵 생성 도구 |
+| [`gap_follow/`](gap_follow/), [`team1_bringup/`](team1_bringup/), [`sim_tools/`](sim_tools/) (루트) | LiDAR 주행기 개발 코드(7단계 개선 gap follow, 통합 launch, 시뮬레이션 평가). 최종본 `02_히스테리시스_최종코드/ros2_ws_src/gap_follow`의 기반 |
+| [`lane_follow/`](lane_follow/), [`wall_follow/`](wall_follow/), [`mode_manager/`](mode_manager/) (루트) | 초기(11월) 팀 패키지 구조 |
 | [`docs/`](docs/) | 회차별 작업 기록 (`session_log.md`), 시뮬레이션 분석 문서 |
+
+개발 과정의 브랜치(`lidar/*`, `camera/*`)는 작업 기록으로 그대로 보존합니다.
 
 ---
 
